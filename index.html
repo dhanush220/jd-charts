@@ -52,6 +52,7 @@ button.btn{min-height:44px}
 .tabs button small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
 .tabs button[aria-pressed=true]{border-color:#2f7cf6}
 #diy{display:grid;gap:8px;padding-bottom:10px}#diy[hidden]{display:none}#diy select{max-width:100%;flex:1}#diy label{flex-wrap:wrap}#diy details{margin:0}.cf{display:grid;gap:4px;padding:4px 0}#dash{margin:0 0 18px}#dash h2{font-size:24px;margin-bottom:8px}#dash table{width:100%;border-collapse:collapse;font-size:14px}#dash td,#dash th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}#dash td+td{font-weight:700;width:64px}
+#dlg{width:min(720px,calc(100vw - 24px));max-height:86vh;padding:0 16px 16px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink)}#dlg::backdrop{background:rgba(0,0,0,.45)}.dh{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;background:var(--bg);font-size:18px}#dlg h3{margin:14px 0 2px;font-size:16px}#dlg p{margin:0;color:var(--mut);font-size:13px}.cfs{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 8px}#ctl .cf>label{width:100%}#ctl .pr{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 6px 12px}#ctl .pr label{min-height:44px;font-weight:400;font-size:13px}#ctl .pr select{width:100%}#leg{position:absolute;z-index:5;top:8px;left:8px;max-width:72%;min-height:44px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:600 13px/1.3 Inter,sans-serif;text-align:left;cursor:pointer}
 #ctl label[hidden],#ctl select[hidden]{display:none}
 #chart{height:min(68vh,620px);min-height:360px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .note{color:var(--mut);font-size:13px;margin:8px 0 0}
@@ -68,7 +69,8 @@ button.btn{min-height:44px}
       <option value="zp" data-n="Full script by ZPayab">DIY Strategy Builder</option>
     </select>
     <button class="btn" id="alertBtn" type="button">Turn on alerts</button>
-    <details id="ind"><summary>Indicators: <span id="indN" style="margin-left:6px"></span></summary><div class="tabs" id="tabs"></div><div id="diy" hidden></div><div class="tg">
+    <details id="ind"><summary>Indicators: <span id="indN" style="margin-left:6px"></span></summary><div class="tabs" id="tabs"></div></details>
+    <dialog id="dlg"><div class="dh"><b id="dlgT"></b><button class="btn" id="dlgX" type="button">Done</button></div><div id="diy" hidden></div><h3>Chart lines and trade rules</h3><p>Rule filters = EMA 200 trend, VWAP not flat, reward:risk 1.5 or more, max 2 trades a day.</p><div class="tg">
     <label><input id="ha" type="checkbox" checked> Heikin Ashi</label>
     <label><input id="e9" type="checkbox" checked><span class="sw" style="background:#2f7cf6"></span>EMA 9</label>
     <label><input id="e21" type="checkbox" checked><span class="sw" style="background:#f39c12"></span>EMA 21</label>
@@ -79,9 +81,9 @@ button.btn{min-height:44px}
     <label><input id="flt" type="checkbox" checked> Rule filters</label>
     <label>News time <input id="news" type="time" style="font-size:16px;background:transparent;color:inherit;border:0"></label>
     <label>SL buffer <input id="buf" type="number" value="5" min="0" step="0.5"></label>
-    </div></details>
+    </div></dialog>
   </div>
-  <div id="chart"></div>
+  <div style="position:relative"><button id="leg" type="button"></button><div id="chart"></div></div>
   <p class="note" id="msg">Connecting…</p>
 </main>
 
@@ -130,7 +132,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </section>
 
 <script src="lwc.js"></script>
-<script src="zp.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="zp.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
