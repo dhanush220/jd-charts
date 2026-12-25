@@ -47,6 +47,11 @@ button.btn{min-height:44px}
 .btn{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 :focus-visible{outline:2px solid #2f7cf6;outline-offset:2px}
 #ind{width:100%}#ind summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.tg{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding:4px 0 10px}
+.tabs button{min-height:56px;padding:8px 12px;text-align:left;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:600 15px/1.25 Inter,sans-serif;cursor:pointer}
+.tabs button small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
+.tabs button[aria-pressed=true]{border-color:#2f7cf6}
+#ctl label[hidden],#ctl select[hidden]{display:none}
 #chart{height:min(68vh,620px);min-height:360px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .note{color:var(--mut);font-size:13px;margin:8px 0 0}
 </style>
@@ -56,8 +61,13 @@ button.btn{min-height:44px}
     <select id="tf" aria-label="Timeframe">
       <option value="1m">1m</option><option value="5m">5m</option><option value="15m" selected>15m</option><option value="1h">1H</option><option value="4h">4H</option><option value="1d">1D</option>
     </select>
+    <select id="strat" hidden aria-hidden="true">
+      <!-- one option = one button under Indicators; data-n is the small text -->
+      <option value="vwap" selected data-n="My first rule">9 EMA × VWAP</option>
+      <option value="zp" data-n="New indicator">Range Filter + RQK</option>
+    </select>
     <button class="btn" id="alertBtn" type="button">Turn on alerts</button>
-    <details id="ind"><summary>Indicators</summary><div class="tg">
+    <details id="ind"><summary>Indicators: <span id="indN" style="margin-left:6px"></span></summary><div class="tabs" id="tabs"></div><div class="tg">
     <label><input id="ha" type="checkbox" checked> Heikin Ashi</label>
     <label><input id="e9" type="checkbox" checked><span class="sw" style="background:#2f7cf6"></span>EMA 9</label>
     <label><input id="e21" type="checkbox" checked><span class="sw" style="background:#f39c12"></span>EMA 21</label>
@@ -102,21 +112,22 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
   <div id="sig">
     <h2 id="sigT">No signal yet</h2>
     <div class="row">
-      <div class="k"><span>Entry (mid of real candle)</span><b id="en">—</b></div>
+      <div class="k"><span id="enL">Entry (mid of real candle)</span><b id="en">—</b></div>
       <div class="k"><span>Stop loss</span><b id="sl">—</b></div>
-      <div class="k"><span>Target (next pivot)</span><b id="tp">—</b></div>
+      <div class="k"><span>TP1 (next pivot)</span><b id="tp">—</b></div>
+      <div class="k"><span>TP2 (pivot after)</span><b id="tp2">—</b></div>
       <div class="k"><span>Reward : risk</span><b id="rr">—</b></div>
     </div>
     <p class="note" id="sigW"></p>
   </div>
   <div id="hist">
     <h2>Last 5 trades</h2>
-    <div class="scroll"><table><thead><tr><th>Time</th><th>Side</th><th>Entry</th><th>SL<br>TP</th><th>Result</th></tr></thead><tbody id="histB"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Time</th><th>Side</th><th>Entry</th><th>SL<br>TP1 / TP2</th><th>Result</th></tr></thead><tbody id="histB"></tbody></table></div>
   </div>
-  <p class="note" style="margin-bottom:40px">Live data from Binance: gold = XAUUSDT perpetual (tracks spot gold; can differ a few dollars from your MT5 broker), bitcoin = BTCUSDT perpetual. Times in your phone's local time. Signal rule: EMA 9 crosses VWAP, then 2 closed Heikin Ashi candles confirm. Rule filters: only with the EMA 200 trend, skip when VWAP is flat, reward:risk at least 1.5, one trade at a time, max 2 trades and stop after 2 SL a day, no signals within 30 min of the news time you enter. Grey dots = signals the filters skipped; ✓/✗ = target or stop hit. Entry = middle of the real candle, SL = beyond the 2-candle low/high plus buffer, target = next daily pivot. Charts and signals only, no trading.</p>
+  <p class="note" style="margin-bottom:40px">Live data from Binance: gold = XAUUSDT perpetual (tracks spot gold; can differ a few dollars from your MT5 broker), bitcoin = BTCUSDT perpetual. Times in your phone's local time. Signal rule: EMA 9 crosses VWAP, then 2 closed Heikin Ashi candles confirm. Rule filters: only with the EMA 200 trend, skip when VWAP is flat, reward:risk at least 1.5, one trade at a time, max 2 trades and stop after 2 SL a day, no signals within 30 min of the news time you enter. Grey dots = signals the filters skipped; ✓/✗ = target or stop hit. Entry = middle of the real candle, SL = beyond the 2-candle low/high plus buffer, TP1 = next daily pivot, TP2 = the pivot after it. When TP1 is hit, half is booked and SL moves to entry. Lines on the chart show Entry, SL, TP1 and TP2 for the running trade. Charts and signals only, no trading. Second strategy, Range Filter + RQK: the Range Filter (100, 3) changes direction, then the RQK line must slope the same way within 3 candles; entry = close of that candle, and SL, targets and rule filters work as above. It follows the default setup of DIY Custom Strategy Builder [ZP] by ZPayab. Teal line = Range Filter, pink line = RQK.</p>
 </section>
 
 <script src="lwc.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
