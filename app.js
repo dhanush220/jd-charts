@@ -15,7 +15,7 @@ const chart=LightweightCharts.createChart($('chart'),{autoSize:true,
   rightPriceScale:{borderColor:'rgba(128,128,128,.3)'},crosshair:{mode:0}});
 const cs=chart.addCandlestickSeries({upColor:C.up,downColor:C.dn,wickUpColor:C.up,wickDownColor:C.dn,borderVisible:false});
 const line=(c,s)=>chart.addLineSeries({color:c,lineWidth:2,lineStyle:s||0,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
-const s9=line(C.e9),s21=line(C.e21),s200=line(C.e200),sv=line(C.vw,2),sRF=line('#00897b'),sRQ=line('#ff5fa2');
+const s9=line(C.e9),s21=line(C.e21),s200=line(C.e200),sv=line(C.vw,2),sRF=line('#00897b'),sRQ=line('#ff5fa2'),sX=Array.from({length:8},()=>line('#888'));
 const isZP=()=>$('strat').value==='zp';
 // Buttons under "Indicators" are built from the options of #strat, so a new indicator needs one new option.
 function showTabs(){const st=$('strat');$('indN').textContent=st.selectedOptions[0].text;
@@ -62,19 +62,24 @@ function newsTs(){
   const d=new Date();d.setHours(hh,mm,0,0);return Math.floor(d.getTime()/1000);
 }
 // ---------- settings of the DIY builder (remembered in this browser) ----------
-const Z={lead:'rf',on:{rqk:1},t:{},exp:3,alt:true};
+const Z={lead:'rf',on:{rqk:1},t:{},p:{},exp:3,alt:true};
 try{Object.assign(Z,JSON.parse(localStorage.getItem('jddiy')||'{}'));if(!DIY.I[Z.lead])Z.lead='rf';}catch(e){}
 function zpPanel(){const el=(t,p,...k)=>{const e=Object.assign(document.createElement(t),p||{});e.append(...k);return e;};
-  const ch=()=>{try{localStorage.setItem('jddiy',JSON.stringify(Z));}catch(e){}lastAlert=null;$('cfN').textContent=Object.values(Z.on).filter(Boolean).length+' on';if(lastData)draw(lastData);};
+  const ch=()=>{try{localStorage.setItem('jddiy',JSON.stringify(Z));}catch(e){}lastAlert=null;leg();if(lastData)draw(lastData);};
+  const cfg=k=>{const Q=DIY.pars(k),t=type(k);if(!t&&!Q.length)return '';return el('div',{className:'pr'},t,...Q.map((q,i)=>{const n=el('input',{type:'number',step:q.f?'any':1,value:(Z.p[k]||[])[i]??q.d,onchange:()=>{let v=+n.value;if(!(v>0))v=q.d;if(!q.f)v=Math.min(500,Math.max(1,Math.round(v)));n.value=v;(Z.p[k]=Z.p[k]||[])[i]=v;ch();}});return el('label',{},q.n,n);}));};
   const type=k=>{const T=DIY.I[k][1];if(!T)return '';const s=el('select',{onchange:()=>{Z.t[k]=+s.value;ch();zpPanel();}},...T.map((n,i)=>el('option',{value:i,textContent:n})));s.value=Z.t[k]||0;s.setAttribute('aria-label',DIY.I[k][0]+' type');return s;};
   const lead=el('select',{onchange:()=>{Z.lead=lead.value;ch();zpPanel();}},...Object.entries(DIY.I).filter(([,v])=>!v[3]).map(([k,v])=>el('option',{value:k,textContent:v[0]})));lead.value=Z.lead;
   const ex=el('input',{type:'number',min:1,max:20,value:Z.exp,onchange:()=>{Z.exp=Math.min(20,Math.max(1,Math.round(+ex.value)||3));ex.value=Z.exp;ch();}});
   const al=el('input',{type:'checkbox',checked:Z.alt,onchange:()=>{Z.alt=al.checked;ch();}});
-  const open=$('cf')?$('cf').open:false;
-  $('diy').replaceChildren(el('label',{},'Main signal ',lead),type(Z.lead),el('label',{},'Wait candles ',ex),el('label',{},al,' Alternate BUY / SELL'),
-    el('details',{id:'cf',open},el('summary',{},'Filters:',el('span',{id:'cfN',style:'margin-left:6px',textContent:Object.values(Z.on).filter(Boolean).length+' on'})),
-      ...Object.keys(DIY.I).map(k=>{const c=el('input',{type:'checkbox',checked:!!Z.on[k],onchange:()=>{if(c.checked)Z.on[k]=1;else delete Z.on[k];ch();zpPanel();}});return el('div',{className:'cf'},el('label',{},c,' '+DIY.I[k][0]),Z.on[k]?type(k):'');})));}
-const zKey=()=>{let h=7;for(const c of JSON.stringify([Z.lead,Object.keys(Z.on).sort(),Object.entries(Z.t).filter(([k,v])=>v&&(k===Z.lead||Z.on[k])).sort(),Z.exp,Z.alt]))h=(h*31+c.charCodeAt(0))>>>0;return '_diy'+h.toString(36);};
+  const names=Object.keys(DIY.I).filter(k=>Z.on[k]).map(k=>DIY.I[k][0]).join(', ')||'none';
+  const rst=el('button',{type:'button',className:'btn',textContent:'Back to script defaults',onclick:()=>{Object.assign(Z,{lead:'rf',on:{rqk:1},t:{},p:{},exp:3,alt:true});ch();zpPanel();}});
+  $('diy').replaceChildren(el('h3',{},'1. Main signal'),el('p',{},'This one gives the BUY or SELL. Only one can be chosen.'),el('label',{},'Main signal ',lead),cfg(Z.lead),el('label',{},'Wait candles ',ex),el('label',{},al,' Alternate BUY / SELL'),
+    el('h3',{},'2. Confirmation filters'),el('p',{},'Every filter you tick must agree with the main signal, or there is no trade. RQK is ticked at the start because the original script has it on; untick it if you do not want it.'),el('p',{id:'cfN'},'Now on: '+names),
+    el('div',{className:'cfs'},...Object.keys(DIY.I).map(k=>{const c=el('input',{type:'checkbox',checked:!!Z.on[k],onchange:()=>{if(c.checked)Z.on[k]=1;else delete Z.on[k];ch();zpPanel();}});return el('div',{className:'cf'},el('label',{},c,' '+DIY.I[k][0]),Z.on[k]?cfg(k):'');})),rst);}
+const short=k=>{const n=DIY.I[k][0],m=n.match(/\(([A-Za-z]+)\)/);return m?m[1]:n;};
+function leg(){const f=Object.keys(DIY.I).filter(k=>Z.on[k]).map(short),n=$('strat').selectedOptions[0].text;$('dlgT').textContent=n;
+  $('leg').textContent='⚙ '+n+(isZP()?' · '+[short(Z.lead),...f.slice(0,2)].join(' + ')+(f.length>2?' + '+(f.length-2)+' more':''):'');}
+const zKey=()=>{let h=7;for(const c of JSON.stringify([Z.lead,Object.keys(Z.on).sort(),Object.entries(Z.t).filter(([k,v])=>v&&(k===Z.lead||Z.on[k])).sort(),Object.entries(Z.p).filter(([k])=>k===Z.lead||Z.on[k]).sort(),Z.exp,Z.alt]))h=(h*31+c.charCodeAt(0))>>>0;return '_diy'+h.toString(36);};
 
 function signals(real,h,e9,vw,e200,daily,buf,on,zpSig){
   const days=new Map();
@@ -124,7 +129,8 @@ function draw(data){
   const on=$('flt').checked,zp=isZP()?DIY.calc(b,Z):null,sg=signals(b,h,E9,V,E200,data.daily,+$('buf').value||0,on,zp&&zp.sig);
   put(sRF,zp&&zp.f,!!(zp&&zp.f));put(sRQ,zp&&zp.k,!!(zp&&zp.k));
   $('enL').textContent=zp?'Entry (close of signal candle)':'Entry (mid of real candle)';
-  $('dash').hidden=!zp;if(zp)$('dashB').innerHTML=zp.dash.map(r=>`<tr><td>${r[0]}${r[3]?' (main)':''}</td><td style="color:${C.up}">${r[1]?'✓':'–'}</td><td style="color:${C.dn}">${r[2]?'✓':'–'}</td></tr>`).join('');
+  sX.forEach((q,i)=>{const o=zp&&zp.over[i];if(o)q.applyOptions({color:o[1]});put(q,o&&o[0],!!o);});
+  leg();$('dash').hidden=!zp;if(zp)$('dashB').innerHTML=zp.dash.map(r=>`<tr><td>${r[0]}${r[3]?' (main)':''}</td><td style="color:${C.up}">${r[1]?'✓':'–'}</td><td style="color:${C.dn}">${r[2]?'✓':'–'}</td></tr>`).join('');
   const mk=sg.acc.map(s=>{const up=s.dir>0;return {time:T(s.time),position:up?'belowBar':'aboveBar',color:up?C.up:C.dn,shape:up?'arrowUp':'arrowDown',text:(up?'BUY':'SELL')+(s.res==='W2'?' ✓✓':s.res==='W1'?' ✓':s.res==='L'?' ✗':'')};});
   if(on)for(const s of sg.skipped)mk.push({time:T(s.time),position:s.dir>0?'belowBar':'aboveBar',color:'#9a9aa8',shape:'circle',size:0.6});
   mk.sort((a,b)=>a.time-b.time);
@@ -221,7 +227,8 @@ async function poll(full){
   busy=false;
 }
 
-zpPanel();
+zpPanel();leg();
+$('leg').onclick=()=>$('dlg').showModal();$('dlgX').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close();};
 document.querySelectorAll('#ctl select:not(#diy *),#ctl input:not(#diy *)').forEach(e=>e.addEventListener('change',()=>{save();
   if(e.id==='symSel'||e.id==='tf'){lastAlert=null;busy=false;poll(true);}else{if(e.id==='strat')lastAlert=null;if(lastData)draw(lastData);}}));
 $('alertBtn').addEventListener('click',async()=>{
