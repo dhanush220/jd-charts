@@ -51,6 +51,7 @@ button.btn{min-height:44px}
 .tabs button{min-height:56px;padding:8px 12px;text-align:left;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:600 15px/1.25 Inter,sans-serif;cursor:pointer}
 .tabs button small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
 .tabs button[aria-pressed=true]{border-color:#2f7cf6}
+#diy{display:grid;gap:8px;padding-bottom:10px}#diy[hidden]{display:none}#diy select{max-width:100%;flex:1}#diy label{flex-wrap:wrap}#diy details{margin:0}.cf{display:grid;gap:4px;padding:4px 0}#dash{margin:0 0 18px}#dash h2{font-size:24px;margin-bottom:8px}#dash table{width:100%;border-collapse:collapse;font-size:14px}#dash td,#dash th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}#dash td+td{font-weight:700;width:64px}
 #ctl label[hidden],#ctl select[hidden]{display:none}
 #chart{height:min(68vh,620px);min-height:360px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .note{color:var(--mut);font-size:13px;margin:8px 0 0}
@@ -64,10 +65,10 @@ button.btn{min-height:44px}
     <select id="strat" hidden aria-hidden="true">
       <!-- one option = one button under Indicators; data-n is the small text -->
       <option value="vwap" selected data-n="My first rule">9 EMA × VWAP</option>
-      <option value="zp" data-n="New indicator">Range Filter + RQK</option>
+      <option value="zp" data-n="Full script by ZPayab">DIY Strategy Builder</option>
     </select>
     <button class="btn" id="alertBtn" type="button">Turn on alerts</button>
-    <details id="ind"><summary>Indicators: <span id="indN" style="margin-left:6px"></span></summary><div class="tabs" id="tabs"></div><div class="tg">
+    <details id="ind"><summary>Indicators: <span id="indN" style="margin-left:6px"></span></summary><div class="tabs" id="tabs"></div><div id="diy" hidden></div><div class="tg">
     <label><input id="ha" type="checkbox" checked> Heikin Ashi</label>
     <label><input id="e9" type="checkbox" checked><span class="sw" style="background:#2f7cf6"></span>EMA 9</label>
     <label><input id="e21" type="checkbox" checked><span class="sw" style="background:#f39c12"></span>EMA 21</label>
@@ -120,14 +121,16 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     </div>
     <p class="note" id="sigW"></p>
   </div>
+  <div id="dash" hidden><h2>Indicators now</h2><table><thead><tr><th>Last closed candle</th><th>BUY</th><th>SELL</th></tr></thead><tbody id="dashB"></tbody></table></div>
   <div id="hist">
     <h2>Last 5 trades</h2>
     <div class="scroll"><table><thead><tr><th>Time</th><th>Side</th><th>Entry</th><th>SL<br>TP1 / TP2</th><th>Result</th></tr></thead><tbody id="histB"></tbody></table></div>
   </div>
-  <p class="note" style="margin-bottom:40px">Live data from Binance: gold = XAUUSDT perpetual (tracks spot gold; can differ a few dollars from your MT5 broker), bitcoin = BTCUSDT perpetual. Times in your phone's local time. Signal rule: EMA 9 crosses VWAP, then 2 closed Heikin Ashi candles confirm. Rule filters: only with the EMA 200 trend, skip when VWAP is flat, reward:risk at least 1.5, one trade at a time, max 2 trades and stop after 2 SL a day, no signals within 30 min of the news time you enter. Grey dots = signals the filters skipped; ✓/✗ = target or stop hit. Entry = middle of the real candle, SL = beyond the 2-candle low/high plus buffer, TP1 = next daily pivot, TP2 = the pivot after it. When TP1 is hit, half is booked and SL moves to entry. Lines on the chart show Entry, SL, TP1 and TP2 for the running trade. Charts and signals only, no trading. Second strategy, Range Filter + RQK: the Range Filter (100, 3) changes direction, then the RQK line must slope the same way within 3 candles; entry = close of that candle, and SL, targets and rule filters work as above. It follows the default setup of DIY Custom Strategy Builder [ZP] by ZPayab. Teal line = Range Filter, pink line = RQK.</p>
+  <p class="note" style="margin-bottom:40px">Live data from Binance: gold = XAUUSDT perpetual (tracks spot gold; can differ a few dollars from your MT5 broker), bitcoin = BTCUSDT perpetual. Times in your phone's local time. Signal rule: EMA 9 crosses VWAP, then 2 closed Heikin Ashi candles confirm. Rule filters: only with the EMA 200 trend, skip when VWAP is flat, reward:risk at least 1.5, one trade at a time, max 2 trades and stop after 2 SL a day, no signals within 30 min of the news time you enter. Grey dots = signals the filters skipped; ✓/✗ = target or stop hit. Entry = middle of the real candle, SL = beyond the 2-candle low/high plus buffer, TP1 = next daily pivot, TP2 = the pivot after it. When TP1 is hit, half is booked and SL moves to entry. Lines on the chart show Entry, SL, TP1 and TP2 for the running trade. Charts and signals only, no trading. Second strategy, DIY Strategy Builder: signal logic of DIY Custom Strategy Builder [ZP] v1 by ZPayab. The main indicator gives the signal and every filter that is on must agree within the wait candles; entry = close of that candle, and SL, targets and rule filters work as above. Teal line = Range Filter, pink line = RQK.</p>
 </section>
 
 <script src="lwc.js"></script>
-<script src="app.js?v=5"></script>
+<script src="zp.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
