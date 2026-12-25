@@ -22,7 +22,7 @@ function showTabs(){const st=$('strat');$('indN').textContent=st.selectedOptions
   $('tabs').replaceChildren(...[...st.options].map((o,i)=>{const b=document.createElement('button'),m=document.createElement('small');
     b.type='button';b.setAttribute('aria-pressed',o.selected);b.textContent=`${i+1}. ${o.text}`;m.textContent=o.dataset.n||'';b.append(m);
     b.onclick=()=>{if(st.value===o.value)return;st.value=o.value;st.dispatchEvent(new Event('change'));showTabs();};return b;}));
-  ['e9','e21','vw'].forEach(k=>$(k).closest('label').hidden=isZP());}
+  ['e9','e21','vw'].forEach(k=>$(k).closest('label').hidden=isZP());$('diy').hidden=!isZP();}
 showTabs();
 
 function ha(b){const o=[];b.forEach((x,i)=>{const c=(x.open+x.high+x.low+x.close)/4,op=i?(o[i-1].open+o[i-1].close)/2:(x.open+x.close)/2;o.push({time:x.time,open:op,close:c,high:Math.max(x.high,op,c),low:Math.min(x.low,op,c)});});return o;}
@@ -61,34 +61,20 @@ function newsTs(){
   const v=$('news').value;if(!v)return null;const [hh,mm]=v.split(':').map(Number);
   const d=new Date();d.setHours(hh,mm,0,0);return Math.floor(d.getTime()/1000);
 }
-// ---------- Range Filter + RQK (default setup of "DIY Custom Strategy Builder [ZP] - v1" by ZPayab) ----------
-// Leading: Range Filter (period 100, multiplier 3). Confirm: Rational Quadratic Kernel (8, 8, 25) slope.
-// Confirmation must come within 3 candles; BUY and SELL alternate. Uses closed candles only.
-const ZP={per:100,mult:3,h:8,r:8,x0:25,expiry:3,warm:300};
-function rangeFilter(c){
-  const d=c.map((x,i)=>i?Math.abs(x-c[i-1]):0),a=ema(d,ZP.per),r=ema(a,ZP.per*2-1).map(v=>v*ZP.mult);
-  const f=[],dir=[];let up=0,dn=0,st=0;
-  c.forEach((x,i)=>{const p=i?f[i-1]:x;
-    f.push(x>p?Math.max(p,x-r[i]):Math.min(p,x+r[i]));
-    if(i){if(f[i]>p){up++;dn=0;}else if(f[i]<p){dn++;up=0;}}
-    if(x>f[i]&&up>0)st=1;else if(x<f[i]&&dn>0)st=-1;
-    dir.push(st);});
-  return {f,dir};
-}
-function rqk(c){
-  const w=[];for(let i=0;i<=ZP.x0+1;i++)w.push(Math.pow(1+i*i/(ZP.h*ZP.h*2*ZP.r),-ZP.r));
-  return c.map((_,i)=>{let s=0,t=0;for(let k=0;k<w.length&&k<=i;k++){s+=c[i-k]*w[k];t+=w[k];}return s/t;});
-}
-function zpCalc(b){
-  const c=b.map(x=>x.close),{f,dir}=rangeFilter(c),k=rqk(c),sig=new Array(c.length).fill(0);
-  let lead=0,age=0,last=0;
-  for(let i=1;i<c.length;i++){
-    if(dir[i]!==dir[i-1]&&dir[i-1]!==0){lead=dir[i];age=0;}else if(lead)age++;
-    if(lead&&age>ZP.expiry)lead=0;
-    if(lead&&i>=ZP.warm&&(lead>0?k[i]>k[i-1]:k[i]<k[i-1])){if(lead!==last){sig[i]=lead;last=lead;}lead=0;}
-  }
-  return {f,k,sig};
-}
+// ---------- settings of the DIY builder (remembered in this browser) ----------
+const Z={lead:'rf',on:{rqk:1},t:{},exp:3,alt:true};
+try{Object.assign(Z,JSON.parse(localStorage.getItem('jddiy')||'{}'));if(!DIY.I[Z.lead])Z.lead='rf';}catch(e){}
+function zpPanel(){const el=(t,p,...k)=>{const e=Object.assign(document.createElement(t),p||{});e.append(...k);return e;};
+  const ch=()=>{try{localStorage.setItem('jddiy',JSON.stringify(Z));}catch(e){}lastAlert=null;$('cfN').textContent=Object.values(Z.on).filter(Boolean).length+' on';if(lastData)draw(lastData);};
+  const type=k=>{const T=DIY.I[k][1];if(!T)return '';const s=el('select',{onchange:()=>{Z.t[k]=+s.value;ch();zpPanel();}},...T.map((n,i)=>el('option',{value:i,textContent:n})));s.value=Z.t[k]||0;s.setAttribute('aria-label',DIY.I[k][0]+' type');return s;};
+  const lead=el('select',{onchange:()=>{Z.lead=lead.value;ch();zpPanel();}},...Object.entries(DIY.I).filter(([,v])=>!v[3]).map(([k,v])=>el('option',{value:k,textContent:v[0]})));lead.value=Z.lead;
+  const ex=el('input',{type:'number',min:1,max:20,value:Z.exp,onchange:()=>{Z.exp=Math.min(20,Math.max(1,Math.round(+ex.value)||3));ex.value=Z.exp;ch();}});
+  const al=el('input',{type:'checkbox',checked:Z.alt,onchange:()=>{Z.alt=al.checked;ch();}});
+  const open=$('cf')?$('cf').open:false;
+  $('diy').replaceChildren(el('label',{},'Main signal ',lead),type(Z.lead),el('label',{},'Wait candles ',ex),el('label',{},al,' Alternate BUY / SELL'),
+    el('details',{id:'cf',open},el('summary',{},'Filters:',el('span',{id:'cfN',style:'margin-left:6px',textContent:Object.values(Z.on).filter(Boolean).length+' on'})),
+      ...Object.keys(DIY.I).map(k=>{const c=el('input',{type:'checkbox',checked:!!Z.on[k],onchange:()=>{if(c.checked)Z.on[k]=1;else delete Z.on[k];ch();zpPanel();}});return el('div',{className:'cf'},el('label',{},c,' '+DIY.I[k][0]),Z.on[k]?type(k):'');})));}
+const zKey=()=>{let h=7;for(const c of JSON.stringify([Z.lead,Object.keys(Z.on).sort(),Object.entries(Z.t).filter(([k,v])=>v&&(k===Z.lead||Z.on[k])).sort(),Z.exp,Z.alt]))h=(h*31+c.charCodeAt(0))>>>0;return '_diy'+h.toString(36);};
 
 function signals(real,h,e9,vw,e200,daily,buf,on,zpSig){
   const days=new Map();
@@ -130,14 +116,15 @@ function draw(data){
   const h=ha(b);
   cs.setData(($('ha').checked?h:b).map(x=>({time:T(x.time),open:x.open,high:x.high,low:x.low,close:x.close})));
   const cl=b.map(x=>x.close),E9=ema(cl,9),E21=ema(cl,21),E200=ema(cl,200),V=vwap(b);
-  const put=(s,v,on)=>s.setData(on?b.map((x,i)=>({time:T(x.time),value:v[i]})):[]);
+  const put=(s,v,on)=>s.setData(on?b.map((x,i)=>isFinite(v[i])?{time:T(x.time),value:v[i]}:{time:T(x.time)}):[]);
   put(s9,E9,$('e9').checked&&!isZP());put(s21,E21,$('e21').checked&&!isZP());put(s200,E200,$('e200').checked);put(sv,V,$('vw').checked&&!isZP());
   plines.forEach(p=>cs.removePriceLine(p));plines=[];
   const pv=pivots(data.daily);
   if(pv&&$('pv').checked)for(const[k,v]of Object.entries(pv))plines.push(cs.createPriceLine({price:v,color:k==='P'?'#888':k[0]==='R'?C.dn:C.up,lineWidth:1,lineStyle:2,axisLabelVisible:true,title:k}));
-  const on=$('flt').checked,zp=isZP()?zpCalc(b):null,sg=signals(b,h,E9,V,E200,data.daily,+$('buf').value||0,on,zp&&zp.sig);
-  put(sRF,zp&&zp.f,!!zp);put(sRQ,zp&&zp.k,!!zp);
+  const on=$('flt').checked,zp=isZP()?DIY.calc(b,Z):null,sg=signals(b,h,E9,V,E200,data.daily,+$('buf').value||0,on,zp&&zp.sig);
+  put(sRF,zp&&zp.f,!!(zp&&zp.f));put(sRQ,zp&&zp.k,!!(zp&&zp.k));
   $('enL').textContent=zp?'Entry (close of signal candle)':'Entry (mid of real candle)';
+  $('dash').hidden=!zp;if(zp)$('dashB').innerHTML=zp.dash.map(r=>`<tr><td>${r[0]}${r[3]?' (main)':''}</td><td style="color:${C.up}">${r[1]?'✓':'–'}</td><td style="color:${C.dn}">${r[2]?'✓':'–'}</td></tr>`).join('');
   const mk=sg.acc.map(s=>{const up=s.dir>0;return {time:T(s.time),position:up?'belowBar':'aboveBar',color:up?C.up:C.dn,shape:up?'arrowUp':'arrowDown',text:(up?'BUY':'SELL')+(s.res==='W2'?' ✓✓':s.res==='W1'?' ✓':s.res==='L'?' ✗':'')};});
   if(on)for(const s of sg.skipped)mk.push({time:T(s.time),position:s.dir>0?'belowBar':'aboveBar',color:'#9a9aa8',shape:'circle',size:0.6});
   mk.sort((a,b)=>a.time-b.time);
@@ -150,7 +137,7 @@ function draw(data){
     if(isFinite(run.tp))L1(run.tp,C.up,be?'TP1 ✓':'TP1',be?2:0);
     if(isFinite(run.tp2))L1(run.tp2,C.up,'TP2',be?0:2);
   }
-  const view=$('symSel').value+$('tf').value,key=view+(zp?'_zp':'')+(on?'':'_raw');
+  const view=$('symSel').value+$('tf').value,key=view+(zp?zKey():'')+(on?'':'_raw');
   if(view!==viewKey){chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-140),to:n+4});viewKey=view;}
 
   const L=b[n-1];
@@ -185,7 +172,7 @@ function draw(data){
   set('sigW',(on?'Passed all rule filters. Place SL with the entry. When TP1 is hit, book half and move SL to entry; let the rest run to TP2. ':'Filters are off: check trend and R:R yourself. ')+skTxt);
   document.title=fx(L.close)+' · JD Charts';
   const fresh=s.idx>=n-3,id=key+s.time;
-  if(alertsOn&&fresh&&lastAlert!==null&&lastAlert!==id)notify(`${zp?'RF+RQK ':''}${up?'BUY':'SELL'} ${$('symSel').selectedOptions[0].text} ${$('tf').value} · Entry ${fx(s.entry)} · SL ${fx(s.sl)} · TP1 ${isFinite(s.tp)?fx(s.tp):'—'} · TP2 ${isFinite(s.tp2)?fx(s.tp2):'—'}`);
+  if(alertsOn&&fresh&&lastAlert!==null&&lastAlert!==id)notify(`${zp?zp.name+' ':''}${up?'BUY':'SELL'} ${$('symSel').selectedOptions[0].text} ${$('tf').value} · Entry ${fx(s.entry)} · SL ${fx(s.sl)} · TP1 ${isFinite(s.tp)?fx(s.tp):'—'} · TP2 ${isFinite(s.tp2)?fx(s.tp2):'—'}`);
   if(lastAlert===null||lastAlert!==id)lastAlert=id;
 }
 // ---------- end signals ----------
@@ -196,10 +183,10 @@ const toBars=rows=>rows.map(k=>({time:Math.floor(+k[0]/1000),open:+k[1],high:+k[
 const SOURCES={
   GOLD:[
     {name:'Binance · XAUUSDT perp',url:(tf,n)=>`https://fapi.binance.com/fapi/v1/klines?symbol=XAUUSDT&interval=${tf}&limit=${n}`,parse:j=>toBars(j)},
-    {name:'Binance · PAXG (gold token)',url:(tf,n)=>`https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=${tf}&limit=${n}`,parse:j=>toBars(j)}],
+    {name:'Binance · PAXG (gold token)',url:(tf,n)=>`https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=${tf}&limit=${Math.min(n,1000)}`,parse:j=>toBars(j)}],
   BTC:[
     {name:'Binance · BTCUSDT perp',url:(tf,n)=>`https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=${tf}&limit=${n}`,parse:j=>toBars(j)},
-    {name:'Bybit · BTCUSDT perp',url:(tf,n)=>`https://api.bybit.com/v5/market/kline?category=linear&symbol=BTCUSDT&interval=${BYBIT_IV[tf]}&limit=${n}`,parse:j=>toBars(j.result.list.slice().reverse())}]
+    {name:'Bybit · BTCUSDT perp',url:(tf,n)=>`https://api.bybit.com/v5/market/kline?category=linear&symbol=BTCUSDT&interval=${BYBIT_IV[tf]}&limit=${Math.min(n,1000)}`,parse:j=>toBars(j.result.list.slice().reverse())}]
 };
 async function get(sym,tf,n){
   const list=SOURCES[sym];let err='';
@@ -213,7 +200,7 @@ async function get(sym,tf,n){
 }
 async function loadFull(){
   const sym=$('symSel').value,tf=$('tf').value;
-  const [a,d]=await Promise.all([get(sym,tf,1000),get(sym,'1d',3)]);
+  const [a,d]=await Promise.all([get(sym,tf,1500),get(sym,'1d',3)]);
   if(sym!==$('symSel').value||tf!==$('tf').value)return;
   lastData={bars:a.bars,daily:d.bars,source:a.source,key:sym+tf};
 }
@@ -223,7 +210,7 @@ async function quick(){
   if(!lastData||lastData.key!==sym+tf)return;
   const b=lastData.bars;
   for(const x of a.bars){const L=b[b.length-1];if(x.time===L.time)b[b.length-1]=x;else if(x.time>L.time)b.push(x);}
-  if(b.length>1100)b.splice(0,b.length-1100);
+  if(b.length>1600)b.splice(0,b.length-1600);
 }
 async function poll(full){
   if(busy)return;busy=true;
@@ -234,7 +221,8 @@ async function poll(full){
   busy=false;
 }
 
-document.querySelectorAll('#ctl select,#ctl input').forEach(e=>e.addEventListener('change',()=>{save();
+zpPanel();
+document.querySelectorAll('#ctl select:not(#diy *),#ctl input:not(#diy *)').forEach(e=>e.addEventListener('change',()=>{save();
   if(e.id==='symSel'||e.id==='tf'){lastAlert=null;busy=false;poll(true);}else{if(e.id==='strat')lastAlert=null;if(lastData)draw(lastData);}}));
 $('alertBtn').addEventListener('click',async()=>{
   try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();await audio.resume();}catch(e){}
