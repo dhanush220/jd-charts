@@ -109,6 +109,19 @@ function draw(data){
   const td=sg.acc.filter(s=>s.day===dayKey(L.time));
   set('today',`${td.length}/${MAX_TRADES} trades · ${td.filter(s=>s.res==='L').length}/${MAX_SL} SL`,td.length>=MAX_TRADES||td.filter(s=>s.res==='L').length>=MAX_SL?C.dn:'');
 
+
+  // ---- last 5 trades history (kept in this browser so it stays across days) ----
+  let hist=[];try{hist=JSON.parse(localStorage.getItem('jdhist_'+key)||'[]');}catch(e){}
+  const byT=new Map(hist.map(t=>[t.time,t]));
+  for(const s of sg.acc)byT.set(s.time,{time:s.time,dir:s.dir,entry:s.entry,sl:s.sl,tp:s.tp,res:s.res});
+  hist=[...byT.values()].sort((a,b)=>a.time-b.time).slice(-20);
+  try{localStorage.setItem('jdhist_'+key,JSON.stringify(hist));}catch(e){}
+  const last5=hist.slice(-5).reverse();
+  $('histB').innerHTML=last5.length?last5.map(t=>{const up=t.dir>0,pts=t.res==='W'?Math.abs(t.tp-t.entry):t.res==='L'?-Math.abs(t.entry-t.sl):null;
+    const r=t.res==='W'?'✓ +'+pts.toFixed(dp()):t.res==='L'?'✗ '+pts.toFixed(dp()):'running';
+    const c=t.res==='W'?C.up:t.res==='L'?C.dn:'';
+    const dt=new Date(t.time*1000);
+    return `<tr><td>${dt.toLocaleDateString([], {day:'2-digit',month:'short'})}<br>${dt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</td><td style="color:${up?C.up:C.dn};font-weight:700">${up?'BUY':'SELL'}</td><td>${fx(t.entry)}</td><td>${fx(t.sl)}<br>${isFinite(t.tp)?fx(t.tp):'—'}</td><td style="color:${c};font-weight:700">${r}</td></tr>`;}).join(''):'<tr><td colspan="5">No trades yet on this symbol and timeframe.</td></tr>';
   const s=sg.acc[sg.acc.length-1],box=$('sig'),sk=sg.skipped[sg.skipped.length-1];
   const skTxt=on&&sk&&(!s||sk.time>s.time)?`Last skipped: ${sk.dir>0?'BUY':'SELL'} at ${fmtT(sk.time)}, ${sk.why}.`:'';
   if(!s){set('sigT','No signal yet');['en','sl','tp','rr'].forEach(i=>set(i,'—'));set('sigW',skTxt);box.style.borderColor='';return;}

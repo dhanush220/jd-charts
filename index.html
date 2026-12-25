@@ -81,6 +81,9 @@ button.btn{min-height:44px}
 .k b{font:700 22px/1.2 "Space Grotesk",sans-serif}
 #sig{border-radius:14px;padding:16px;margin:0 0 18px;border:2px solid var(--line)}
 #sig h2{font-size:24px;margin-bottom:8px}
+#hist{margin:0 0 18px}#hist h2{font-size:24px;margin-bottom:8px}
+#hist table{width:100%;border-collapse:collapse;font-size:14px}#hist th{text-align:left;color:var(--mut);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}#hist td{padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}#hist th{padding:6px}
+.scroll{overflow-x:auto}
 #sig .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
 details{margin:0 0 40px;color:var(--mut);font-size:14px}
 details code{background:var(--card);padding:2px 6px;border-radius:6px}
@@ -105,6 +108,10 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
       <div class="k"><span>Reward : risk</span><b id="rr">—</b></div>
     </div>
     <p class="note" id="sigW"></p>
+  </div>
+  <div id="hist">
+    <h2>Last 5 trades</h2>
+    <div class="scroll"><table><thead><tr><th>Time</th><th>Side</th><th>Entry</th><th>SL<br>TP</th><th>Result</th></tr></thead><tbody id="histB"></tbody></table></div>
   </div>
   <p class="note" style="margin-bottom:40px">Live data from Binance: gold = XAUUSDT perpetual (tracks spot gold; can differ a few dollars from your MT5 broker), bitcoin = BTCUSDT perpetual. Times in your phone's local time. Signal rule: EMA 9 crosses VWAP, then 2 closed Heikin Ashi candles confirm. Rule filters: only with the EMA 200 trend, skip when VWAP is flat, reward:risk at least 1.5, one trade at a time, max 2 trades and stop after 2 SL a day, no signals within 30 min of the news time you enter. Grey dots = signals the filters skipped; ✓/✗ = target or stop hit. Entry = middle of the real candle, SL = beyond the 2-candle low/high plus buffer, target = next daily pivot. Charts and signals only, no trading.</p>
 </section>
