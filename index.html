@@ -94,6 +94,13 @@ button.btn{min-height:44px}
   </section>
   <section id="sz" hidden>
     <div class="ap" id="szS"></div>
+    <div class="ac" id="szY" hidden>
+      <div class="yh"><h2>Channel live</h2><span id="yT"></span></div>
+      <div id="yV" hidden></div>
+      <p id="yM"></p>
+      <div class="two"><button class="btn" type="button" id="yB">Watch their live</button><a class="btn" id="yL" target="_blank" rel="noopener" href="https://www.youtube.com/channel/UCGiXvW5e48YxnNlbztIh1MQ/live">Open in YouTube</a></div>
+      <div id="yN"></div>
+    </div>
     <div class="ap" id="szP"></div>
     <div class="ac" id="szC"></div>
   </section>
@@ -147,6 +154,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 .ap button[aria-pressed=true]{border:2px solid #2f7cf6;padding:5px 11px}.ap small{display:block;font-weight:600;font-size:13px;color:var(--mut)}
 .ac{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 .ac h2{font-size:20px;margin:0 0 8px}.ac p{margin:6px 0 0;font-size:14px;color:var(--mut)}.ac p b{color:var(--ink)}
+.yh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.yh span{font-size:13px;font-weight:600;color:var(--mut)}#yV{margin:0 -14px;background:#000;aspect-ratio:16/9}#yV iframe{display:block;width:100%;height:100%;border:0}#szY .two{margin-top:10px}#szY a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}@media(min-width:900px){#yV{margin:0 auto;max-width:760px}}
 #aiC,#c2C,#szC{border-width:2px}#szJ{position:absolute;z-index:5;bottom:36px;left:8px;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:600 13px Inter,sans-serif;cursor:pointer}.mk{display:flex;gap:10px;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px;font-size:15px}.mk span{color:var(--mut)}.ck{list-style:none;margin:0;padding:0;font-size:15px}.ck li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.ck li:first-child{border-top:0}.ck b{flex:none;width:18px;font-size:17px;line-height:1.2}.ck small{display:block;color:var(--mut);font-size:13px}.ah{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .ah strong{font:700 34px/1.05 "Space Grotesk",sans-serif}.ah span{font-size:13px;color:var(--mut);text-align:right}
 #aiC p.do,#c2C p.do,#szC p.do{font-size:15px;color:var(--ink);margin:6px 0 10px}
@@ -497,6 +505,21 @@ if(typeof module!=='undefined')module.exports=JDAI;
 {
 const $=id=>document.getElementById(id);
 const C={up:'#00a862',dn:'#e4002b',e9:'#2f7cf6',e21:'#f39c12',e200:'#9b59b6',vw:'#00b8d4'};
+// Their own live stream inside this page, with YouTube's player. It finds the running stream by itself; nothing is read from the picture.
+let yF=null,yOn=null,yI=0,yR=0,yW=false;try{yW=localStorage.getItem('ytOpen')==='1';}catch(e){}
+function yStop(){clearInterval(yI);clearTimeout(yR);if(yF)yF.remove();yF=null;$('yV').hidden=true;}
+function ySay(t,m,c){$('yT').textContent=t;$('yT').style.color=c||'';$('yM').textContent=m;$('yM').hidden=!m;}
+function yOff(){yStop();ySay('Not live now','They are not live now, or it cannot play here. They are mostly live from about 10:15 AM till late night. This page looks again every 5 minutes.');yR=setTimeout(yLoad,300000);}
+function yLoad(){yStop();if(!yOn)return;if(document.hidden){yR=setTimeout(yLoad,30000);return;}
+  if(!/^http/.test(location.protocol)){ySay('','The live plays on the website version of this app. Here, use Open in YouTube.');return;}
+  const f=document.createElement('iframe');f.title='Sniper fx live on YouTube';f.allow='autoplay; fullscreen; picture-in-picture';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';
+  f.src='https://www.youtube.com/embed/live_stream?channel=UCGiXvW5e48YxnNlbztIh1MQ&autoplay=1&mute=1&playsinline=1&enablejsapi=1&origin='+encodeURIComponent(location.origin);
+  yF=f;$('yV').hidden=false;$('yV').append(f);ySay('Loading…','');let n=0;yI=setInterval(()=>{if(++n>40){clearInterval(yI);return;}try{f.contentWindow.postMessage('{"event":"listening","id":1,"channel":"widget"}','https://www.youtube.com');}catch(e){}},500);}
+function ySync(){const on=$('strat').value==='sz',w=on&&yW;$('szY').hidden=!on;if(w===yOn)return;yOn=w;$('yB').textContent=w?'Close the live':'Watch their live';if(w)yLoad();else{yStop();ySay('','Their own chart and boxes, inside this app. It uses mobile data while it is open.');}}
+addEventListener('message',e=>{if(!yF||e.source!==yF.contentWindow||e.origin!=='https://www.youtube.com')return;let d;try{d=JSON.parse(e.data);}catch(x){return;}const i=d.info||{};
+  if(d.event==='onError')return yOff();if(i.playerState===0)return yOff();
+  if(i.videoData&&i.videoData.isLive){clearInterval(yI);ySay('● LIVE','Tap the video, then full screen, and turn the phone sideways to read the prices.',C.dn);}});
+$('yB').onclick=()=>{yW=!yW;try{localStorage.setItem('ytOpen',yW?'1':'0');}catch(e){}ySync();};
 let plines=[],viewKey='',alertsOn=false,lastAlert=null,audio=null,busy=false;
 
 // remember choices in this browser
@@ -523,7 +546,7 @@ function showTabs(){const st=$('strat');$('indN').textContent=st.selectedOptions
     b.type='button';b.setAttribute('aria-pressed',o.selected||(o.value==='bm'&&st.value==='sz'));b.textContent=`${i+1}. ${o.text}`;m.textContent=o.dataset.n||'';b.append(m);
     b.onclick=()=>{if(st.value===o.value)return;st.value=o.value;st.dispatchEvent(new Event('change'));showTabs();};return b;}));
   const c2=$('strat').value==='c220',ax=isX();['e9','e21','vw'].forEach(k=>$(k).closest('label').hidden=isZP()||ax);['pv','flt','buf'].forEach(k=>$(k).closest('label').hidden=ax);$('diy').hidden=!isZP();
-  $('ai').hidden=$('ai2').hidden=!isAI();$('c2').hidden=$('c3').hidden=!c2;$('sz').hidden=$('sz3').hidden=!isS();if(!isS())$('szJ').hidden=true;$('symSel').hidden=ax;document.querySelectorAll('[data-old]').forEach(e=>e.hidden=ax);}
+  $('ai').hidden=$('ai2').hidden=!isAI();$('c2').hidden=$('c3').hidden=!c2;$('sz').hidden=$('sz3').hidden=!isS();ySync();if(!isS())$('szJ').hidden=true;$('symSel').hidden=ax;document.querySelectorAll('[data-old]').forEach(e=>e.hidden=ax);}
 showTabs();
 
 function ha(b){const o=[];b.forEach((x,i)=>{const c=(x.open+x.high+x.low+x.close)/4,op=i?(o[i-1].open+o[i-1].close)/2:(x.open+x.close)/2;o.push({time:x.time,open:op,close:c,high:Math.max(x.high,op,c),low:Math.min(x.low,op,c)});});return o;}
@@ -903,7 +926,7 @@ if(isC())c2Card($('symSel').value,NaN);
 // ---------- end Claude 220 ----------
 // Both styles close inside a day: 24 hours after the entry, or before gold shuts for the weekend or a holiday, whichever comes first.
 const DAYS=86400,dayEnd=(sym,entry,t)=>t-entry>=DAYS||(sym==='gold'&&!JDAI.goldOpen(t)&&!JDAI.goldOpen(t+7200));
-// Channel style: the same boxes as on the Sniper fx stream. Closed 15m candles only, so a box never changes in the past, and the SL of a box is never moved.
+// Channel style, the app's own boxes: the drawing rules seen on the Sniper fx stream, followed by rule (3 of their 21 boxes came at the same place). Closed 15m candles only, so a box never changes in the past, and the SL of a box is never moved.
 // Order blocks come from the small structure (5 candles, BOS and CHoCH) and the big one (50 candles), like the LuxAlgo Smart Money indicator they show.
 // BUY boxes only in the cheap half (discount) with the 20-day trend up, SELL boxes only in the expensive half (premium) with the trend down.
 // The half is measured on the big range for gold and on the last 12 hours for bitcoin, which moves its range every day.
@@ -1011,19 +1034,22 @@ function szSt(s,P){const r=szR(s);if(!r)return null;let o=r.open;const cl=shut(s
 function szEnd(s,o){const b=isM()?o.time+900:o.time;let t=b+900;while(!dayEnd(AN[s],b,t))t+=900;return t;}
 function szTab(s){const q=szSt(s,szR(s)?lastBar(s).close:0);if(!q)return ['Loading…',''];return q.k==='plan'?[W(q.g)+' limit waiting',col(q.g)]:q.k==='none'||q.k==='end'?[shut(s)?'Market closed':!isM()&&q.r.full?'Done for today':isM()&&s==='BTC'&&BM.we(nowS())?'Weekend rest':'WAIT','']:[W(q.g)+(q.k==='now'?' now':' running'),col(q.g)];}
 function szAlert(s,r){if(!isS()){delete szSeen[s];return;}if(!r)return;const o=r.open,z=r.trades[r.trades.length-1],pl=!isM()&&!o&&r.plans[0],id=$('strat').value+(o?'B'+o.time:pl?'P'+pl.t:z?'E'+z.time:''),old=szSeen[s];szSeen[s]=id;
-  if(old===undefined||id===old||old.slice(0,2)!==id.slice(0,2)||!alertsOn||shut(s))return;const n=(isM()?'JD Big Move ':'Channel style ')+nm(s)+': ';
+  if(old===undefined||id===old||old.slice(0,2)!==id.slice(0,2)||!alertsOn||shut(s))return;const n=(isM()?'JD Big Move ':'App box ')+nm(s)+': ';
   if(o){if(nowS()-(o.time+900)<=1800)notify(n+`${W(o.dir)} near ${f2(s,o.entry)} · SL ${f2(s,o.sl0)} · lot 0.01`);}else if(z&&(old[2]==='B'||!pl))notify(n+`${z.late?'time is over, close the trade now':'trade closed'}, ${z.r>=0?'+':'−'}${c2usd(s,z.r*z.risk)}`);else if(pl)notify(n+`new box, ${W(pl.g)} LIMIT ${f2(s,pl.en)} · SL ${f2(s,pl.sl)} · TP2 ${f2(s,pl.tp)} · lot 0.01`);}
 let szHit='',szT1='';
 // half way to TP2 the stream closes half: say it once, only when it happens while the page is open
-function szHalf(s){if(isM()||!isS()||!alertsOn||!szR(s))return;const q=szSt(s,NaN),o=q&&q.o;if(!o||shut(s)||(q.k==='end'&&!q.won))return;const lb=lastBar(s),h=(o.entry+o.tp)/2,g=o.dir,id=s+o.time;if((o.best-h)*g>=0||((g>0?lb.high:lb.low)-h)*g<0||lb.time<=o.time||id===szT1)return;szT1=id;notify(`Channel style ${nm(s)}: TP1 ${f2(s,h)} reached, +${c2usd(s,Math.abs(h-o.entry))} at 0.01 lot. The stream closes half here.`);}
-function szTouch(s){if(isM()||!isS()||!alertsOn||!szR(s))return;const q=szSt(s,NaN);if(!q||szR(s).open||!q.o||q.k==='end')return;const id=s+q.o.entry;if(id===szHit)return;szHit=id;notify(`Channel style ${nm(s)}: price reached the box. ${W(q.g)} ${f2(s,q.o.entry)} · SL ${f2(s,q.o.sl0)} · TP2 ${f2(s,q.o.tp)} · lot 0.01`);}
+function szHalf(s){if(isM()||!isS()||!alertsOn||!szR(s))return;const q=szSt(s,NaN),o=q&&q.o;if(!o||shut(s)||(q.k==='end'&&!q.won))return;const lb=lastBar(s),h=(o.entry+o.tp)/2,g=o.dir,id=s+o.time;if((o.best-h)*g>=0||((g>0?lb.high:lb.low)-h)*g<0||lb.time<=o.time||id===szT1)return;szT1=id;notify(`App box ${nm(s)}: TP1 ${f2(s,h)} reached, +${c2usd(s,Math.abs(h-o.entry))} at 0.01 lot. A place to close half.`);}
+function szTouch(s){if(isM()||!isS()||!alertsOn||!szR(s))return;const q=szSt(s,NaN);if(!q||szR(s).open||!q.o||q.k==='end')return;const id=s+q.o.entry;if(id===szHit)return;szHit=id;notify(`App box ${nm(s)}: price reached the box. ${W(q.g)} ${f2(s,q.o.entry)} · SL ${f2(s,q.o.sl0)} · TP2 ${f2(s,q.o.tp)} · lot 0.01`);}
 // where the SL belongs once price has gone k x the first SL distance
 const szSl=(o,k,tr)=>{const g=o.dir,b=o.entry+g*k*o.risk,w=b-g*tr,m=o.sl0;return (w-m)*g>0?w:m;};
 // every closed trade in the loaded candles, after spread, so the two styles can be compared on the same days
 function szSum(s,r){const T=r.trades.filter(t=>t.end);if(!T.length)return '';const n=k=>T.filter(t=>t.res===k).length,u=T.reduce((a,t)=>a+(t.out-t.entry)*t.dir-(s==='GOLD'?.3:t.entry*.0003),0);
   return `<p><b>Since ${new Date(T[0].time*1000).toLocaleDateString([],{day:'numeric',month:'short'})}:</b> ${T.length} trades, ${n('WIN')} won, ${n('BE')} closed near entry, ${n('SL')} lost. Total <b style="color:${u>=0?C.up:C.dn}">${u>=0?'+':'−'}${c2usd(s,u)}</b> at 0.01 lot, after spread.</p>`;}
+function yNote(){const L=['GOLD','BTC'].map(q=>{const r=szR(q);return r?`<p><b>${nm(q)}: <span style="color:${col(r.side)}">trend ${r.side>0?'UP':'DOWN'}</span></b>, only their <b>${W(r.side)}</b> boxes.</p>`:'';}).join('');
+  put$('yN',L&&L+'<p>With the trend 11 of 14 of their boxes won, against it 2 of 7 (Sep 10 to Dec 26). Counted with their first SL never moved and all closed half way to their target. Only 21 boxes, so demo first. A gold SL was about $18 at 0.01 lot.</p>');}
 function szCard(s,P){
-  put$('szS',[['bm','Big Move','Closes in 1 day'],['sz','Channel style','Boxes like YouTube']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
+  if(!isM())yNote();
+  put$('szS',[['bm','Big Move','Closes in 1 day'],['sz','Channel style','YouTube live + app box']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
   put$('szP',['GOLD','BTC'].map(q=>{const [t,c]=szTab(q);return `<button type="button" data-s="${q}" aria-pressed="${q===s}">${nm(q)}<small style="color:${c}">${t}</small></button>`;}).join(''));
   const r=szR(s);$('sz3').hidden=!r;if(!r){put$('szC',`<p>${aiErr?'Could not load the candles: '+aiErr:'Reading 2 months of candles…'}</p>`);return;}
   const q=szSt(s,P),cl=shut(s),m=isM(),we=m&&s==='BTC'&&BM.we(nowS()),o=q.o,g=q.g||0,lev=(a,v,x)=>`<div><span>${a}</span><b>${v}</b><small>${x}</small></div>`,sg=v=>(v>=0?'+':'−')+c2usd(s,v);P=q.P;let head='WAIT',color='',right='',txt='',box='',mk;
@@ -1042,7 +1068,7 @@ function szCard(s,P){
   if(!m){const nb=o?q.k!=='end'&&r.plans[0]:r.plans[1];if(nb)box+=`<p style="margin:8px 0 0"><b>Next box if this SL hits:</b> ${W(nb.g)} LIMIT ${f2(s,nb.en)}, SL ${f2(s,nb.sl)}, TP2 ${f2(s,nb.tp)}.</p>`;const sk=r.skip[0];if(sk)box+=`<p style="margin:6px 0 0;color:var(--mut)">Grey zone at ${f2(s,sk.en)}: no trade there, it is ${sk.g!==r.side?'against the trend':'in the wrong half of the '+(s==='BTC'?'last 12 hours':'range')}.</p>`;}
   if(cl)txt=`Gold is closed until ${when(JDAI.nextGoldOpen(nowS()))}. `+txt;
   if(m)mk=P>r.hi?['Above the range',C.up]:P<r.lo?['Below the range',C.dn]:[`Inside, ${Math.round((P-r.lo)/(r.hi-r.lo)*100)}% up`,''];else mk=r.side>0?['Trend UP',C.up]:['Trend DOWN',C.dn];
-  put$('szC',`<div class="ah"><strong style="color:${color}">${head}</strong><span>${right}</span></div><p class="do">${txt}</p>${box}<div class="mk"><span>Market</span><b style="color:${mk[1]}">${mk[0]}${cl?' (closed)':''}</b><b>${f2(s,P)}</b></div>${m?'':`<p><b>Demo first.</b> About 1 of 4 boxes wins, and a win is about 3 times the SL. In the 10-year test ${s==='GOLD'?'gold lost $1,190':'bitcoin made nothing'} at 0.01 lot.</p>`}`);$('szC').style.borderColor=color;
+  put$('szC',`${m?'':'<p style="margin:0 0 8px"><b>The app\'s own box</b>, made by rule. It is not the channel\'s box.</p>'}<div class="ah"><strong style="color:${color}">${head}</strong><span>${right}</span></div><p class="do">${txt}</p>${box}<div class="mk"><span>Market</span><b style="color:${mk[1]}">${mk[0]}${cl?' (closed)':''}</b><b>${f2(s,P)}</b></div>${m?'':`<p><b>Demo first.</b> About 1 of 4 boxes wins, and a win is about 3 times the SL. In the 10-year test ${s==='GOLD'?'gold lost $1,190':'bitcoin made nothing'} at 0.01 lot.</p>`}`);$('szC').style.borderColor=color;
   const lt=r.trades[r.trades.length-1],wp=!m&&!o&&q.p,e=o||(wp?{dir:wp.g,entry:wp.en,sl0:wp.sl,risk:wp.risk,best:wp.en,tp:wp.tp}:lt);
   if(!m)put$('szL',`<h2>How to hold it</h2>${e?`<p style="margin:0 0 8px">${o?'For the running trade':wp?'For the waiting box':'Example from the last trade, '+when(e.time+(m?900:0))} (${W(e.dir)} ${f2(s,e.entry)}):</p><table class="at"><thead><tr><th>Price</th><th>Level</th><th>At 0.01 lot</th></tr></thead><tbody>${[['TP2',e.tp],['TP1, half way',(e.entry+e.tp)/2],['Entry',e.entry],['SL',e.sl0]].map(([n,p])=>{const d=(p-e.entry)*e.dir;return `<tr><td>${n}</td><td><b>${f2(s,p)}</b></td><td style="color:${d>0?C.up:d<0?C.dn:''}">${d?sg(d):'—'}</td></tr>`;}).join('')}</tbody></table>`:''}<p><b>Like the stream:</b> close half at TP1 and let the rest run to TP2. That needs 0.02 lot. With 0.01 lot choose one: close all at TP1, or wait for TP2.</p><p><b>SL:</b> it stays where the box was first drawn. It is never moved further away, and a box that lost stays on the chart and in the count.</p><p><b>24-hour limit:</b> no trade stays open longer than a day, and gold is closed before the weekend. MT5 does not do this by itself. The app sends an alert if this page is open.</p><p><b>Boxes:</b> blue is entry to TP2, grey is entry to SL. Dark boxes are finished or running trades, light boxes on the right wait for price.</p>`);
   else put$('szL',`<h2>How to hold it</h2>${e?`<p style="margin:0 0 8px">${o?'For the running trade':wp?'For the waiting box':'Example from the last trade, '+when(e.time+(m?900:0))} (${W(e.dir)} ${f2(s,e.entry)}):</p><table class="at"><thead><tr><th>When price reaches</th><th>Move SL to about</th><th>Then you have</th></tr></thead><tbody>${(m?[2,3,4,6]:[0,1,3,6].map(k=>k+Math.max(1,r.trail/e.risk))).map(k=>{const b=e.entry+e.dir*k*e.risk,v=szSl(e,k,r.trail),d=(v-e.entry)*e.dir,y=(e.best-b)*e.dir>=0;return `<tr${y?' style="font-weight:700"':''}><td>${y?'✓ ':''}${f2(s,b)}</td><td>${f2(s,v)}</td><td style="color:${d>0?C.up:''}">${Math.abs(d)<e.risk*.02?'no loss':sg(d)}</td></tr>`;}).join('')}</tbody></table>`:''}<p>The red steps on the chart show the same SL. It moves only in the profit direction. On laptop MT5 a Trailing Stop of <b>${Math.round(r.trail*100).toLocaleString('en-US')} points</b> (if MT5 shows 2 decimals) does it for you while MT5 is open.</p><p><b>24-hour limit:</b> no trade stays open longer than a day, and gold is closed before the weekend. MT5 does not do this by itself. The app sends an alert if this page is open.</p><p><b>Boxes:</b> grey is the SL side, blue is how far price went. The label is what you really get when the SL or the 24-hour limit closes the trade.${m?'':' The light boxes on the right wait for price; their blue side ends at TP2, the high or low of yesterday or last week.'}</p>${m?'':`<p><b>Like the channel:</b> they close half at TP1 and let the rest run. That needs 0.02 lot, because 0.01 cannot be split. In the 10-year test half at TP1 made ${s==='GOLD'?'$57':'$110'}, holding all with the SL made ${s==='GOLD'?'$261':'$354'} at 0.01 lot. But half at TP1 closes in profit more often: about 4 of 10 instead of 3 of 10.</p>`}`);
