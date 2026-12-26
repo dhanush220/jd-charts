@@ -514,7 +514,7 @@ function yLoad(){yStop();if(!yOn)return;if(document.hidden){yR=setTimeout(yLoad,
   if(!/^http/.test(location.protocol)){ySay('','The live plays on the website version of this app. Here, use Open in YouTube.');return;}
   const f=document.createElement('iframe');f.title='Sniper fx live on YouTube';f.allow='autoplay; fullscreen; picture-in-picture';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';
   f.src='https://www.youtube.com/embed/live_stream?channel=UCGiXvW5e48YxnNlbztIh1MQ&autoplay=1&mute=1&playsinline=1&enablejsapi=1&origin='+encodeURIComponent(location.origin);
-  yF=f;$('yV').hidden=false;$('yV').append(f);ySay('Loading…','');let n=0;yI=setInterval(()=>{if(++n>40){clearInterval(yI);return;}try{f.contentWindow.postMessage('{"event":"listening","id":1,"channel":"widget"}','https://www.youtube.com');}catch(e){}},500);}
+  yF=f;$('yV').hidden=false;$('yV').append(f);ySay('Loading…','');let n=0;yI=setInterval(()=>{if(++n>240){clearInterval(yI);return;}try{f.contentWindow.postMessage('{"event":"listening","id":1,"channel":"widget"}','https://www.youtube.com');}catch(e){}},500);}
 function ySync(){const on=$('strat').value==='sz',w=on&&yW;$('szY').hidden=!on;if(w===yOn)return;yOn=w;$('yB').textContent=w?'Close the live':'Watch their live';if(w)yLoad();else{yStop();ySay('','Their own chart and boxes, inside this app. It uses mobile data while it is open.');}}
 addEventListener('message',e=>{if(!yF||e.source!==yF.contentWindow||e.origin!=='https://www.youtube.com')return;let d;try{d=JSON.parse(e.data);}catch(x){return;}const i=d.info||{};
   if(d.event==='onError')return yOff();if(i.playerState===0)return yOff();
@@ -1049,7 +1049,7 @@ function yNote(){const L=['GOLD','BTC'].map(q=>{const r=szR(q);return r?`<p><b>$
   put$('yN',L&&L+'<p>With the trend 11 of 14 of their boxes won, against it 2 of 7 (Sep 10 to Dec 26). Counted with their first SL never moved and all closed half way to their target. Only 21 boxes, so demo first. A gold SL was about $18 at 0.01 lot.</p>');}
 function szCard(s,P){
   if(!isM())yNote();
-  put$('szS',[['bm','Big Move','Closes in 1 day'],['sz','Channel style','YouTube live + app box']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
+  put$('szS',[['bm','Big Move','Closes in 1 day'],['sz','Channel style','YouTube live inside']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
   put$('szP',['GOLD','BTC'].map(q=>{const [t,c]=szTab(q);return `<button type="button" data-s="${q}" aria-pressed="${q===s}">${nm(q)}<small style="color:${c}">${t}</small></button>`;}).join(''));
   const r=szR(s);$('sz3').hidden=!r;if(!r){put$('szC',`<p>${aiErr?'Could not load the candles: '+aiErr:'Reading 2 months of candles…'}</p>`);return;}
   const q=szSt(s,P),cl=shut(s),m=isM(),we=m&&s==='BTC'&&BM.we(nowS()),o=q.o,g=q.g||0,lev=(a,v,x)=>`<div><span>${a}</span><b>${v}</b><small>${x}</small></div>`,sg=v=>(v>=0?'+':'−')+c2usd(s,v);P=q.P;let head='WAIT',color='',right='',txt='',box='',mk;
