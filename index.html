@@ -613,7 +613,7 @@ function signals(real,h,e9,vw,e200,daily,buf,on,zpSig){
 
 const fmtT=t=>new Date(t*1000).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
 function draw(data){
-  const b=data.bars,n=b.length;if(!n)return;
+  const b=data.bars,n=b.length;if(!n||data.key!==$('symSel').value+$('tf').value)return;
   const h=ha(b);
   cs.setData(($('ha').checked?h:b).map(x=>({time:T(x.time),open:x.open,high:x.high,low:x.low,close:x.close})));
   const cl=b.map(x=>x.close),E9=ema(cl,9),E21=ema(cl,21),E200=ema(cl,200),V=vwap(b);
@@ -1001,18 +1001,29 @@ async function get(sym,tf,n,end){
   const list=SOURCES[sym];let err='';
   for(let k=0;k<list.length;k++){
     const i=(srcIdx[sym]+k)%list.length,s=list[i];
-    try{const r=await fetch(s.url(tf,n,end),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+    const ab=new AbortController(),z=setTimeout(()=>ab.abort(),12000);
+    try{const r=await fetch(s.url(tf,n,end),{cache:'no-store',signal:ab.signal});if(!r.ok)throw new Error('HTTP '+r.status);
       const b=s.parse(await r.json());if(!b.length)throw new Error('no data');srcIdx[sym]=i;return {bars:b,source:s.name};}
-    catch(e){err+=s.name+': '+e.message+'. ';}
+    catch(e){err+=s.name+': '+(e.name==='AbortError'?'no answer in 12 seconds':e.message)+'. ';}finally{clearTimeout(z);}
   }
   throw new Error(err);
 }
+// LD keeps the last candles of each market and timeframe, so a click on Gold or Bitcoin shows the right chart at once
+const LD={},RUN={},pAt=s=>AID[s]?lastBar(s).close:NaN,once=(k,f)=>RUN[k]||(RUN[k]=f().finally(()=>{delete RUN[k];}));let gen=0;
+const fetchFull=(sym,tf)=>once(sym+tf,async()=>{srcIdx[sym]=0;const [a,d]=await Promise.all([get(sym,tf,1500),get(sym,'1d',3)]);return LD[sym+tf]={bars:a.bars,daily:d.bars,source:a.source,key:sym+tf};});
 async function loadFull(){
-  const sym=$('symSel').value,tf=$('tf').value;srcIdx[sym]=0;
-  const [a,d]=await Promise.all([get(sym,tf,1500),get(sym,'1d',3)]);
+  const sym=$('symSel').value,tf=$('tf').value,d=await fetchFull(sym,tf);
   if(sym!==$('symSel').value||tf!==$('tf').value)return;
-  lastData={bars:a.bars,daily:d.bars,source:a.source,key:sym+tf};
+  lastData=d;
 }
+// a click on another market or timeframe: show its candles now if they are here, else empty the old chart, then load
+function swap(){
+  const s=$('symSel').value,tf=$('tf').value;gen++;lastAlert=null;busy=false;aiErr='';
+  const c=LD[s+tf],a=tf==='15m'&&(c||isX())&&AID[s];lastData=a&&(!c||a.m15[a.m15.length-1].time>=c.bars[c.bars.length-1].time)?{bars:a.m15.slice(-1500),daily:c?c.daily:null,source:a.src,key:s+tf}:c||null;
+  if(lastData)draw(lastData);
+  else{cs.setMarkers([]);cs.setData([]);[s9,s21,s200,sv,sRF,sRQ,...sX].forEach(q=>q.setData([]));plines.forEach(p=>cs.removePriceLine(p));plines=[];aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.lv=null;szB.t=[];viewKey='';$('szJ').hidden=true;
+    set('sym','Loading '+nm(s)+'…');set('price','—');set('chg','');const p=pAt(s);if(isAI())aiCard(s,p);if(isC())c2Card(s,p);if(isS())szCard(s,p);}
+  $('msg').textContent='Loading '+nm(s)+' '+tf+'…';poll(true);}
 async function quick(){
   const sym=$('symSel').value,tf=$('tf').value;
   const a=await get(sym,tf,2);
@@ -1022,21 +1033,22 @@ async function quick(){
   if(b.length>1600)b.splice(0,b.length-1600);
 }
 async function poll(full){
-  if(busy)return;busy=true;
+  if(busy)return;busy=true;const my=gen,old=()=>my!==gen;   // old: the user has moved to another market since
   try{
-    if(full||!lastData||lastData.key!==$('symSel').value+$('tf').value||++ticks%30===0)await loadFull();else await quick();
-    if(isX()&&lastData){const s=$('symSel').value,sz=isS(),c2=isC()||sz,step=async q=>{await aiStep(q);if(c2)await c2Step(q);if(sz)await szStep(q);};if(!(sz?szR(s):(c2?CR:AIR)[s]))draw(lastData);ffLoad();ffAlert();
+    if(full||!lastData||lastData.key!==$('symSel').value+$('tf').value||++ticks%30===0)await loadFull();else await quick();if(old())return;
+    if(isX()&&lastData){const s=$('symSel').value,sz=isS(),c2=isC()||sz,step=q=>once('step'+q+$('strat').value,async()=>{await aiStep(q);if(c2)await c2Step(q);if(sz)await szStep(q);});if(!(sz?szR(s):(c2?CR:AIR)[s]))draw(lastData);ffLoad();ffAlert();
       try{await step(s);aiErr='';}catch(e){aiErr=e.message;}
-      if(!AID[other(s)]||(c2&&!CR[other(s)])||(sz&&!szR(other(s)))||++aiTick%10===0)try{await step(other(s));}catch(e){}}
+      if(old())return;draw(lastData);
+      if(!AID[other(s)]||(c2&&!CR[other(s)])||(sz&&!szR(other(s)))||++aiTick%10===0)try{const q=other(s),tf=$('tf').value;if(!LD[q+tf])await fetchFull(q,tf);await step(q);}catch(e){}if(old())return;}
     if(lastData){draw(lastData);$('msg').textContent='Live · '+lastData.source+' · '+new Date().toLocaleTimeString();}
-  }catch(e){aiErr=e.message;if(isAI())aiCard($('symSel').value,NaN);if(isC())c2Card($('symSel').value,NaN);if(isS())szCard($('symSel').value,NaN);$('msg').textContent='⚠ Could not load prices. '+e.message+' Check your internet.';}
+  }catch(e){if(old())return;aiErr=e.message;{const s=$('symSel').value,p=pAt(s);if(isAI())aiCard(s,p);if(isC())c2Card(s,p);if(isS())szCard(s,p);}$('msg').textContent='⚠ Could not load prices. '+e.message+' Check your internet.';}
   busy=false;
 }
 
 zpPanel();leg();
 $('leg').onclick=()=>$('dlg').showModal();$('dlgX').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close();};
 document.querySelectorAll('#ctl select:not(#diy *),#ctl input:not(#diy *)').forEach(e=>e.addEventListener('change',()=>{save();
-  if(e.id==='symSel'||e.id==='tf'){lastAlert=null;busy=false;poll(true);}else{if(e.id==='strat')lastAlert=null;if(lastData)draw(lastData);}}));
+  if(e.id==='symSel'||e.id==='tf')swap();else{if(e.id==='strat')lastAlert=null;if(lastData)draw(lastData);}}));
 $('alertBtn').addEventListener('click',async()=>{
   try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();await audio.resume();}catch(e){}
   try{if('Notification' in window&&Notification.permission!=='granted')await Notification.requestPermission();}catch(e){}
@@ -1044,6 +1056,8 @@ $('alertBtn').addEventListener('click',async()=>{
 });
 
 poll(true);setInterval(()=>poll(false),2000);
+// phones pause a hidden page: on coming back, read the newest candles at once
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){gen++;busy=false;poll(true);}});
 }
 
 </script>
