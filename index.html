@@ -898,36 +898,44 @@ function c2Marks(s,b){const r=c2R(s);if(!r)return [];const t=b.map(x=>x.time),m=
 $('c2P').onclick=$('aiP').onclick;
 if(isC())c2Card($('symSel').value,NaN);
 // ---------- end Claude 220 ----------
-// Channel style: the channel's boxes as a rule. Closed 15m candles only, so a box never appears later in the past.
-// After a swing leg of at least 2 x the average 1-hour range, the 15m structure turns (a close beyond the last small swing): BUY after a fall, SELL after a rise.
-// SL just beyond the swing point. After 1R the SL goes to entry, then follows 3 x the 1-hour range behind the best price. The opposite turn also closes the trade.
+// Channel style: the boxes are placed before price arrives, like on the stream. Closed 15m candles only, so a box never changes in the past.
+// Trend = side of the 20-day average. After a break of structure in one direction (BOS) the last opposite candle zone (order block) becomes a box; only boxes with the trend are traded:
+// limit entry at the near edge, SL behind the far edge plus one average 1-hour range. No early exit: the SL follows 6 x that range behind the best price. One trade at a time.
 const SZ=(()=>{
-const K=2,M=2,PAD=.1,TRX=3;
-function analyze(sym,m15){
-  const b=m15.slice(0,-1).filter(sym==='gold'?x=>JDAI.goldOpen(x.time):()=>true),n=b.length,T=[],S=[],Z=[],f=200;if(n<f+60)return null;
-  let hr=null,hh=0,hl=0,pc=null,a=0,ready=0,atr=0,open=null,sh=Infinity,sl=-Infinity,shi=0,sli=0,hi=f-1,lo=f-1,mode=0,pv=-1,bias=0;
-  for(let i=0;i<n;i++){const x=b[i],p=b[i-1],q=Math.floor(x.time/3600),tr=p?Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)):x.high-x.low;atr=i?atr+(tr-atr)/14:tr;
-    if(q!==hr){if(hr!==null){const r=pc===null?hh-hl:Math.max(hh-hl,Math.abs(hh-pc),Math.abs(hl-pc));a=ready?a+(r-a)/14:r;ready=1;pc=b[i-1].close;}hr=q;hh=x.high;hl=x.low;}else{hh=Math.max(hh,x.high);hl=Math.min(hl,x.low);}
+const S1=8,S2=50,PAD=1,TRX=6,AGE=480,WARM=600;
+function analyze(sym,m15,h1=[],o0={}){
+  const gold=sym==='gold',b=o0.raw?m15:m15.slice(0,-1).filter(gold?x=>JDAI.goldOpen(x.time):()=>true),n=b.length,T=[],M=[];if(n<WARM+100)return null;
+  const warm=o0.warm||WARM,hi=[],lo=[],K=2/1921;let a200=0,em=NaN,hr=null,hh=0,hl=0,pc=null,a=0,ready=0,open=null,Z=[],D=null,dh=0,dl=0,W=null,wh=0,wl=0,lv={};
+  const mk=()=>({leg:0,sh:{p:NaN,i:-1,x:true},sl:{p:NaN,i:-1,x:true},bias:0}),A=mk(),B=mk();
+  // one candle of structure; returns the order block when the last swing is broken
+  const step=(s,k,i)=>{const p=i-k;let r=null;if(p>=1){let H=-Infinity,L=Infinity;for(let j=p+1;j<=i;j++){if(b[j].high>H)H=b[j].high;if(b[j].low<L)L=b[j].low;}const old=s.leg;if(b[p].high>H)s.leg=0;else if(b[p].low<L)s.leg=1;
+      if(s.leg!==old){if(s.leg)s.sl={p:b[p].low,i:p,x:false};else s.sh={p:b[p].high,i:p,x:false};}}
+    for(const g of [1,-1]){const q=g>0?s.sh:s.sl;if(q.x||(b[i].close-q.p)*g<=0)continue;const kind=s.bias===-g?'CHoCH':'BOS';q.x=true;s.bias=g;let m=q.i;for(let j=q.i;j<i;j++)if(g>0?lo[j]<lo[m]:hi[j]>hi[m])m=j;r={g,kind,m,hi:Math.max(hi[m],lo[m]),lo:Math.min(hi[m],lo[m]),p:q.p,from:q.i};}
+    return r;};
+  for(const x of h1)if(x.time+3600<=b[0].time&&(!gold||JDAI.goldOpen(x.time)))em=em!==em?x.close:em+(x.close-em)*2/481;if(em!==em)em=b[0].close;
+  for(let i=0;i<n;i++){const x=b[i],p=b[i-1],tr=p?Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)):x.high-x.low,te=em;a200=i<200?(a200*i+tr)/(i+1):a200+(tr-a200)/200;
+    const v=x.high-x.low>=2*a200;hi[i]=v?x.low:x.high;lo[i]=v?x.high:x.low;
+    const q=Math.floor(x.time/3600);if(q!==hr){if(hr!==null){const r=pc===null?hh-hl:Math.max(hh-hl,Math.abs(hh-pc),Math.abs(hl-pc));a=ready?a+(r-a)/14:r;ready=1;pc=p.close;}hr=q;hh=x.high;hl=x.low;}else{hh=Math.max(hh,x.high);hl=Math.min(hl,x.low);}
+    const d=Math.floor((x.time+(gold?7200:0))/86400);if(d!==D){if(D!==null){lv.pdh=dh;lv.pdl=dl;}D=d;dh=x.high;dl=x.low;}else{dh=Math.max(dh,x.high);dl=Math.min(dl,x.low);}
+    const w=Math.floor((d+3)/7);if(w!==W){if(W!==null){lv.pwh=wh;lv.pwl=wl;}W=w;wh=x.high;wl=x.low;}else{wh=Math.max(wh,x.high);wl=Math.min(wl,x.low);}
+    em+=K*(x.close-em);const side=p?(p.close>te?1:-1):0;   // known before this candle
     if(open){const o=open,g=o.dir,ad=g>0?x.low:x.high,fv=g>0?x.high:x.low;
       if((ad-o.sl)*g<=0)end((x.open-o.sl)*g<=0?x.open:o.sl,x.time+900);
-      else{if((fv-o.best)*g>0)o.best=fv;if((o.best-o.entry)*g>=o.risk){let w=o.entry;const v=o.best-g*TRX*a;if((v-w)*g>0)w=v;if((w-o.sl)*g>0){o.sl=w;o.path.push([x.time+900,w]);}}}}
-    if(i<f)continue;
-    if(x.high>=b[hi].high)hi=i;if(x.low<=b[lo].low)lo=i;
-    const c=i-K;let U=true,L=true;for(let j=c-K;j<=i;j++)if(j!==c){if(b[j].high>=b[c].high)U=false;if(b[j].low<=b[c].low)L=false;}if(U){sh=b[c].high;shi=c;}if(L){sl=b[c].low;sli=c;}
-    if(x.close>sh){mark(1,shi,sh,x);sh=Infinity;let z=hi;for(let j=hi;j<=i;j++)if(b[j].low<=b[z].low)z=j;
-      if(z>hi&&b[hi].high-b[z].low>=M*a&&mode!==1){mode=1;pv=z;turn(1,z,i,x);lo=z;hi=z;for(let j=z;j<=i;j++)if(b[j].high>=b[hi].high)hi=j;}}
-    else if(x.close<sl){mark(-1,sli,sl,x);sl=-Infinity;let z=lo;for(let j=lo;j<=i;j++)if(b[j].high>=b[z].high)z=j;
-      if(z>lo&&b[z].high-b[lo].low>=M*a&&mode!==-1){mode=-1;pv=z;turn(-1,z,i,x);hi=z;lo=z;for(let j=z;j<=i;j++)if(b[j].low<=b[lo].low)lo=j;}}
-    if(mode===1&&x.low<b[pv].low){mode=0;lo=i;}else if(mode===-1&&x.high>b[pv].high){mode=0;hi=i;}
-    for(const z of Z)if(!z.end&&(z.g>0?x.close<z.lo:x.close>z.hi))z.end=x.time+900;}
-  function mark(g,i,p,x){S.push({t0:b[i].time,t1:x.time,p,g,n:bias===g?'BOS':'CHoCH'});bias=g;}
-  function turn(g,z,i,x){const s=(g>0?b[z].low:b[z].high)-g*atr*PAD;let q=z;for(let j=Math.min(i,z+1);j>=z-6;j--)if((b[j].close-b[j].open)*g<0){q=j;break;}
-    const e=b[q].open,w=(e-s)*g>0?e:(b[z].open+b[z].close)/2;Z.push({g,t:b[Math.min(q,z)].time,hi:Math.max(w,s),lo:Math.min(w,s)});
-    if(open&&open.dir!==g)end(x.close,x.time+900);if(open)return;const R=(x.close-s)*g;if(!(R>0))return;
-    open={time:x.time,dir:g,entry:x.close,sl0:s,sl:s,risk:R,best:x.close,res:'open',r:null,path:[[x.time+900,s]]};T.push(open);}
+      else{if((fv-o.best)*g>0)o.best=fv;if((o.best-o.entry)*g>=o.risk){const s=o.best-g*TRX*a;if((s-o.sl)*g>0){o.sl=s;o.path.push([x.time+900,s]);}}}}
+    let hit=null;for(const z of Z)if(z.g>0?x.low<=z.en:x.high>=z.en){z.done=true;if(!open&&z.g===side&&(!hit||(z.en-hit.en)*z.g>0))hit=z;}
+    if(hit){const g=hit.g,e=g>0?Math.min(x.open,hit.en):Math.max(x.open,hit.en),R=(e-hit.sl)*g;if(R>0){open={time:x.time,dir:g,entry:e,sl0:hit.sl,sl:hit.sl,risk:R,best:e,zt:hit.t,tp:target(g,e,R),res:'open',r:null,path:[[x.time,hit.sl]]};T.push(open);if(((g>0?x.low:x.high)-open.sl)*g<=0)end(open.sl,x.time+900);}}
+    Z=Z.filter(z=>!z.done&&i-z.i<AGE&&(x.close-z.sl)*z.g>0);
+    const s=i?step(A,S1,i):null;if(i)step(B,S2,i);
+    if(s){M.push({t0:b[s.from].time,t1:x.time,p:s.p,g:s.g,n:s.kind});if(M.length>60)M.shift();
+      if(s.kind==='BOS'&&i>=warm){const g=s.g,en=g>0?s.hi:s.lo,sl=g>0?s.lo-PAD*a:s.hi+PAD*a;if((en-sl)*g>.15*a&&(x.close-en)*g>0)Z.push({g,i,t:b[s.m].time,born:x.time+900,hi:s.hi,lo:s.lo,en,sl});}}}
+  // the target drawn on the box: the nearest high or low of yesterday or last week that is at least 2 x the SL away, else 3 x the SL
+  function target(g,e,R){const c=(g>0?[lv.pdh,lv.pwh]:[lv.pdl,lv.pwl]).filter(v=>(v-e)*g>=2*R).sort((p,q)=>(p-q)*g);return c.length?c[0]:e+g*3*R;}
   function end(p,t){const o=open;o.r=(p-o.entry)*o.dir/o.risk;o.out=p;o.end=t;o.res=o.r<-.3?'SL':o.r<=.3?'BE':'WIN';open=null;}
-  const z=b[n-1];if(open)open.r=(z.close-open.entry)*open.dir/open.risk;
-  return {trades:T,open,zones:Z.slice(-6).filter(z=>!z.end),marks:S.slice(-40),bias:mode||bias,atr:a,trail:TRX*a,last:z,te:z.time+900};
+  const z=b[n-1],side=z.close>em?1:-1;if(open)open.r=(z.close-open.entry)*open.dir/open.risk;
+  // boxes that wait now, nearest first. With a running trade only the ones behind its SL count: the next box if the SL hits.
+  const box=q=>({...q,risk:Math.abs(q.en-q.sl),tp:target(q.g,q.en,Math.abs(q.en-q.sl))}),near=(p,q)=>(q.en-p.en)*p.g,plans=Z.filter(q=>q.g===side&&(!open||(open.dir===q.g&&(open.sl-q.en)*q.g>=0))).sort(near).map(box),skip=Z.filter(q=>q.g===-side).sort(near).map(box);
+  let top=-Infinity,bot=Infinity;for(let j=Math.max(0,B.sh.i);j<n;j++)top=Math.max(top,b[j].high);for(let j=Math.max(0,B.sl.i);j<n;j++)bot=Math.min(bot,b[j].low);
+  return {trades:T,open,plans,skip,side,ema:em,marks:M,lv:{...lv,top,bot,from:b[Math.max(0,Math.min(B.sh.i,B.sl.i))].time},atr:a,trail:TRX*a,last:z,te:z.time+900};
 }
 return {analyze};
 })();
@@ -955,17 +963,18 @@ function analyze(sym,m15){
 return {analyze,we,MAX,N};
 })();
 // ---------- JD Big Move (option 5) with its two styles, bm = Big Move and sz = Channel style: blue box = entry to the best price, grey box = entry to SL, red steps = the SL that follows ----------
-const SR={},szSeen={},isM=()=>$('strat').value==='bm',szK=s=>s+$('strat').value,szR=s=>SR[szK(s)]&&SR[szK(s)].r,szB={x:[],z:[],m:[],lv:null,t:[],sec:900};
+const SR={},szSeen={},isM=()=>$('strat').value==='bm',szK=s=>s+$('strat').value,szR=s=>SR[szK(s)]&&SR[szK(s)].r,szB={x:[],z:[],m:[],h:[],lv:null,t:[],sec:900};
 async function szStep(s){const H=CH[s];if(!H||!CR[s])return;const k=CR[s].k+H.b.length,K=szK(s);if(SR[K]&&SR[K].k===k)return;
-  SR[K]={k,r:(isM()?BM:SZ).analyze(AN[s],H.b)};szAlert(s,SR[K].r);}
+  const d=AID[s];SR[K]={k,r:(isM()?BM:SZ).analyze(AN[s],H.b,H.h.filter(x=>x.time<d.h1[0].time).concat(d.h1))};szAlert(s,SR[K].r);}
 // time -> x and the two layers that paint the boxes on the chart
 const szX=t=>{const a=szB.t,n=a.length;if(!n)return null;let i;if(t>=a[n-1])i=n-1+(t-a[n-1])/szB.sec;else if(t<=a[0])i=(t-a[0])/szB.sec;else{let l=0,h=n-1;while(l<h){const m=(l+h+1)>>1;if(a[m]<=t)l=m;else h=m-1;}i=l+Math.min(1,(t-a[l])/szB.sec);}const f=Math.floor(i),T=chart.timeScale(),x=T.logicalToCoordinate(f);if(x===null||f===i)return x;const y=T.logicalToCoordinate(f+1);return y===null?x:x+(y-x)*(i-f);};
 const szY=p=>cs.priceToCoordinate(p);
 function szPaint(c,top){const R=(t0,t1,p,q,f)=>{const x=szX(t0),X=szX(t1),y=szY(p),Y=szY(q);if([x,X,y,Y].some(v=>v==null))return;c.fillStyle=f;c.fillRect(x,Math.min(y,Y),X-x,Math.abs(Y-y));};
   const ink=getComputedStyle(document.body).color,txt=(t,x,y,al)=>{c.textAlign=al||'center';c.fillText(t,x,y);};c.save();
-  if(!top){for(const z of szB.z)R(z.t0,z.t1,z.hi,z.lo,z.dim?'rgba(130,130,140,.16)':'rgba(130,130,140,.34)');for(const b of szB.x){R(b.t0,b.t1,b.e,b.tp,'rgba(66,103,255,.46)');R(b.t0,b.t1,b.e,b.sl,'rgba(110,110,122,.55)');}}
+  if(!top){for(const z of szB.z)R(z.t0,z.t1,z.hi,z.lo,z.dim?'rgba(130,130,140,.16)':'rgba(130,130,140,.34)');for(const b of szB.x){R(b.t0,b.t1,b.e,b.tp,b.plan?'rgba(66,103,255,.26)':'rgba(66,103,255,.46)');R(b.t0,b.t1,b.e,b.sl,b.plan?'rgba(110,110,122,.45)':'rgba(110,110,122,.55)');}}
   else{c.font='600 10px Inter,sans-serif';c.fillStyle=c.strokeStyle=ink;c.globalAlpha=.75;c.lineWidth=1;c.setLineDash([4,3]);
     for(const m of szB.m){const x=szX(m.t0),X=szX(m.t1),y=szY(m.p);if(x==null||X==null||y==null)continue;c.beginPath();c.moveTo(x,y);c.lineTo(X,y);c.stroke();if(X-x>14)txt(m.n,(x+X)/2,m.g>0?y-4:y+11);}
+    c.setLineDash([]);for(const q of szB.h){const x=szX(q.t),X=szX(q.t1),y=szY(q.p);if(x==null||X==null||y==null)continue;c.beginPath();c.moveTo(Math.max(0,x),y);c.lineTo(X,y);c.stroke();txt(q.n,X+3,y+3,'left');}c.setLineDash([4,3]);
     const L=szB.lv;if(L){const x=szX(L.t),h=szY(L.h),l=szY(L.l);if(x!=null&&h!=null&&l!=null){const m=(h+l)/2,x0=szX(L.t0);c.beginPath();c.moveTo(Math.max(0,x0),m);c.lineTo(x,m);c.stroke();txt('Premium',x-58,h+13,'right');txt('Equilibrium',x-4,m-4,'right');txt('Discount',x-58,l-7,'right');}}
     c.setLineDash([]);c.globalAlpha=1;c.strokeStyle=C.dn;c.lineWidth=1.5;for(const b of szB.x){let y0=null,go=false;c.beginPath();for(const [t,p] of b.path){const x=szX(t),y=szY(p);if(x==null||y==null)continue;if(!go){c.moveTo(x,y);go=true;}else{c.lineTo(x,y0);c.lineTo(x,y);}y0=y;}const X=szX(b.t1);if(go&&X!=null){c.lineTo(X,y0);c.stroke();}}
     c.font='700 11px Inter,sans-serif';
@@ -978,50 +987,58 @@ let szGo='',szAtLast=false;
 function szShow(s,b){const r=szR(s),n=b.length,w=innerWidth<700?95:150;if(szGo==='last'){const t=r.trades[r.trades.length-1],p=szB.t.findIndex(x=>x>=t.time),q=szB.t.findIndex(x=>x>=(t.end||1e12)),z=q<0?n:q;
   if(p>=0){const f=Math.max(w,(z-p)*1.5),a=Math.max(0,(p+z)/2-f/2);chart.timeScale().setVisibleLogicalRange({from:a,to:a+f});szAtLast=true;}}else{chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-w),to:n+23});szAtLast=false;}szGo='';}
 // runs after every draw; at the weekend, with nothing waiting, it opens on the last box
-function szAfter(s,b,fresh){const r=szR(s);if(fresh){szAtLast=false;szB.k='';}if(r&&r.trades.length){if(szGo)szShow(s,b);else if(!szB.k){szB.k=s;const q=szSt(s,b[b.length-1].close);if(!q.o&&(shut(s)||(isM()&&s==='BTC'&&BM.we(nowS())))){szGo='last';szShow(s,b);}}if(szAtLast){const t=r.trades[r.trades.length-1];aiLv=[t.entry,t.sl0,t.best];}}szBtn(r);}
+function szAfter(s,b,fresh){const r=szR(s);if(fresh){szAtLast=false;szB.k='';}if(r&&r.trades.length){if(szGo)szShow(s,b);else if(!szB.k){szB.k=s;const q=szSt(s,b[b.length-1].close);if(!q.o&&q.k!=='plan'&&(shut(s)||(isM()&&s==='BTC'&&BM.we(nowS())))){szGo='last';szShow(s,b);}}if(szAtLast){const t=r.trades[r.trades.length-1];aiLv=[t.entry,t.sl0,t.best];}}szBtn(r);}
 function szBtn(r){const e=$('szJ');e.hidden=!isS()||!r||!r.trades.length;e.textContent=szAtLast?'Now ▸':'◂ Last box';}
 $('szJ').onclick=()=>{szGo=szAtLast?'now':'last';if(lastData)draw(lastData);};
 // state of the running trade with the live candle on top of the closed ones
-function szSt(s,P){const r=szR(s);if(!r)return null;const o=r.open,cl=shut(s),lb=lastBar(s);if(cl)P=r.last.close;if(!o)return {k:'none',P,r};
+function szSt(s,P){const r=szR(s);if(!r)return null;let o=r.open;const cl=shut(s),lb=lastBar(s);if(cl)P=r.last.close;
+  if(!o){const p=!isM()&&r.plans[0];if(p&&!cl&&(p.g>0?lb.low<=p.en:lb.high>=p.en)&&lb.time>r.last.time)o={time:lb.time,dir:p.g,entry:p.en,sl0:p.sl,sl:p.sl,risk:p.risk,best:p.en,tp:p.tp,path:[]};else return {k:p?'plan':'none',g:p?p.g:0,p,P,r};}
   const g=o.dir,hit=!cl&&(g>0?lb.low<=o.sl:lb.high>=o.sl),fresh=!cl&&nowS()-(o.time+900)<=1800,far=Math.abs(P-o.entry)>o.risk*.25;return {k:hit?'end':fresh?(far?'late':'now'):'hold',o,g,P,r};}
-function szTab(s){const q=szSt(s,szR(s)?lastBar(s).close:0);if(!q)return ['Loading…',''];return q.k==='none'||q.k==='end'?[shut(s)?'Market closed':isM()&&s==='BTC'&&BM.we(nowS())?'Weekend rest':'WAIT','']:[W(q.g)+(q.k==='now'?' now':' running'),col(q.g)];}
-function szAlert(s,r){if(!isS()){delete szSeen[s];return;}if(!r)return;const o=r.open,z=r.trades[r.trades.length-1],id=$('strat').value+(o?'B'+o.time:z?'E'+z.time:''),old=szSeen[s];szSeen[s]=id;
+function szTab(s){const q=szSt(s,szR(s)?lastBar(s).close:0);if(!q)return ['Loading…',''];return q.k==='plan'?[W(q.g)+' limit waiting',col(q.g)]:q.k==='none'||q.k==='end'?[shut(s)?'Market closed':isM()&&s==='BTC'&&BM.we(nowS())?'Weekend rest':'WAIT','']:[W(q.g)+(q.k==='now'?' now':' running'),col(q.g)];}
+function szAlert(s,r){if(!isS()){delete szSeen[s];return;}if(!r)return;const o=r.open,z=r.trades[r.trades.length-1],pl=!isM()&&!o&&r.plans[0],id=$('strat').value+(o?'B'+o.time:pl?'P'+pl.t:z?'E'+z.time:''),old=szSeen[s];szSeen[s]=id;
   if(old===undefined||id===old||old.slice(0,2)!==id.slice(0,2)||!alertsOn||shut(s))return;const n=(isM()?'JD Big Move ':'Channel style ')+nm(s)+': ';
-  if(o){if(nowS()-(o.time+900)<=1800)notify(n+`${W(o.dir)} near ${f2(s,o.entry)} · SL ${f2(s,o.sl0)} · lot 0.01`);}else if(z)notify(n+`trade closed, ${z.r>=0?'+':'−'}${c2usd(s,z.r*z.risk)}`);}
+  if(o){if(nowS()-(o.time+900)<=1800)notify(n+`${W(o.dir)} near ${f2(s,o.entry)} · SL ${f2(s,o.sl0)} · lot 0.01`);}else if(pl)notify(n+`new box, ${W(pl.g)} LIMIT ${f2(s,pl.en)} · SL ${f2(s,pl.sl)} · lot 0.01`);else if(z)notify(n+`trade closed, ${z.r>=0?'+':'−'}${c2usd(s,z.r*z.risk)}`);}
+let szHit='';
+function szTouch(s){if(isM()||!isS()||!alertsOn||!szR(s))return;const q=szSt(s,NaN);if(!q||szR(s).open||!q.o||q.k==='end')return;const id=s+q.o.entry;if(id===szHit)return;szHit=id;notify(`Channel style ${nm(s)}: price reached the box. ${W(q.g)} ${f2(s,q.o.entry)} · SL ${f2(s,q.o.sl0)} · lot 0.01`);}
 // where the SL belongs once price has gone k x the first SL distance
-const szSl=(o,k,tr)=>{const g=o.dir,b=o.entry+g*k*o.risk,w=b-g*tr,m=isM()?o.sl0:k>=1?o.entry:o.sl0;return (w-m)*g>0?w:m;};
+const szSl=(o,k,tr)=>{const g=o.dir,b=o.entry+g*k*o.risk,w=b-g*tr,m=o.sl0;return (w-m)*g>0?w:m;};
 // every closed trade in the loaded candles, after spread, so the two styles can be compared on the same days
 function szSum(s,r){const T=r.trades.filter(t=>t.end);if(!T.length)return '';const n=k=>T.filter(t=>t.res===k).length,u=T.reduce((a,t)=>a+(t.out-t.entry)*t.dir-(s==='GOLD'?.3:t.entry*.0003),0);
   return `<p><b>Since ${new Date(T[0].time*1000).toLocaleDateString([],{day:'numeric',month:'short'})}:</b> ${T.length} trades, ${n('WIN')} won, ${n('BE')} closed near entry, ${n('SL')} lost. Total <b style="color:${u>=0?C.up:C.dn}">${u>=0?'+':'−'}${c2usd(s,u)}</b> at 0.01 lot, after spread.</p>`;}
 function szCard(s,P){
-  put$('szS',[['bm','Big Move','Few trades, hold long'],['sz','Channel style','Many trades, demo only']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
+  put$('szS',[['bm','Big Move','Few trades, hold long'],['sz','Channel style','Boxes placed before']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
   put$('szP',['GOLD','BTC'].map(q=>{const [t,c]=szTab(q);return `<button type="button" data-s="${q}" aria-pressed="${q===s}">${nm(q)}<small style="color:${c}">${t}</small></button>`;}).join(''));
   const r=szR(s);$('sz3').hidden=!r;if(!r){put$('szC',`<p>${aiErr?'Could not load the candles: '+aiErr:'Reading 2 months of candles…'}</p>`);return;}
   const q=szSt(s,P),cl=shut(s),m=isM(),we=m&&s==='BTC'&&BM.we(nowS()),o=q.o,g=q.g||0,lev=(a,v,x)=>`<div><span>${a}</span><b>${v}</b><small>${x}</small></div>`,sg=v=>(v>=0?'+':'−')+c2usd(s,v);P=q.P;let head='WAIT',color='',right='',txt='',box='',mk;
   if(o&&q.k!=='end'){const pl=(P-o.entry)*g,lk=(o.sl-o.entry)*g,bs=Math.abs(o.best-o.entry);color=col(g);right=`<b style="color:${pl>=0?C.up:C.dn}">${sg(pl)}</b><br>at 0.01 lot`;
-    box=`<div class="lv">${lev('Entry',f2(s,o.entry),when(o.time+900))}${lev('SL now',f2(s,o.sl),lk>0?'locks '+sg(lk):lk===0?'at entry, no loss':sg(lk)+' if hit')}${lev('Best price so far',f2(s,o.best),sg(bs)+', '+(bs/o.risk).toFixed(1)+' × the SL')}${lev('TP','none','the SL closes it')}</div>`;
-    if(q.k==='now'){head=W(g)+' now';txt=`${W(g)} 0.01 lot at market, near <b>${f2(s,o.entry)}</b>, with SL <b>${f2(s,o.sl0)}</b> in the same order. No TP.`;}
-    else if(q.k==='late'){head=W(g)+', too late';txt='Price already ran away from the entry. Skip this one, the next comes soon.';}
+    box=`<div class="lv">${lev('Entry',f2(s,o.entry),when(o.time+900))}${lev('SL now',f2(s,o.sl),lk>0?'locks '+sg(lk):lk===0?'at entry, no loss':sg(lk)+' if hit')}${m?lev('Best price so far',f2(s,o.best),sg(bs)+', '+(bs/o.risk).toFixed(1)+' × the SL')+lev('TP','none','the SL closes it'):lev('TP1',f2(s,(o.entry+o.tp)/2),sg(Math.abs(o.tp-o.entry)/2)+((o.best-(o.entry+o.tp)/2)*g>=0?', reached ✓':''))+lev('TP2',f2(s,o.tp),sg(Math.abs(o.tp-o.entry))+((o.best-o.tp)*g>=0?', reached ✓':''))}</div>`;
+    if(q.k==='now'){head=W(g)+' now';txt=`${m?'':'Price reached the box. If your limit order is in, it is filled. If not: '}${W(g)} 0.01 lot at market, near <b>${f2(s,o.entry)}</b>, with SL <b>${f2(s,o.sl0)}</b> in the same order. No TP.`;}
+    else if(q.k==='late'){head=W(g)+', too late';txt='Price already ran away from the entry. If your order is not in, skip this one.';}
     else{head='HOLD '+W(g);txt=`Keep the SL at <b>${f2(s,o.sl)}</b> and <b>don't close it early</b>. Not in this trade? Don't enter now.`;}}
   else{if(o)txt='The SL was hit. This trade is over. ';
     if(m){box=`<div class="lv">${lev('BUY above',f2(s,r.hi),'if a 15m candle closes there')}${lev('SELL below',f2(s,r.lo),'if a 15m candle closes there')}${lev('SL distance',f2(s,r.risk),'about '+c2usd(s,r.risk)+' at 0.01 lot')}</div>`;
       txt+=we?'Bitcoin rests on Saturday and Sunday: those breaks lost money in the test. It starts again Monday 5:30 AM.':r.cnt>=BM.MAX?'2 trades done today, that is the limit.':`Price is inside the ${s==='GOLD'?'5-day':'24-hour'} range. Wait for a 15m candle to <b>close</b> outside it.`;}
-    else txt+='Wait for the next turn after a swing. The box comes by itself when the 15m candle closes.';}
+    else if(q.p){const p=q.p;head=W(p.g)+' LIMIT';color=col(p.g);right=`<b>${f2(s,Math.abs(P-p.en))}</b><br>away from price`;txt+=`Box is ready, price is not there yet. Place a <b>${W(p.g)} LIMIT</b> order 0.01 lot at <b>${f2(s,p.en)}</b> with SL <b>${f2(s,p.sl)}</b> in the same order. If the box disappears here, cancel the order.`;
+      box=`<div class="lv">${lev('Entry, limit',f2(s,p.en),'box from '+when(p.t))}${lev('SL',f2(s,p.sl),'−'+c2usd(s,p.risk)+' if hit')}${lev('TP1',f2(s,(p.en+p.tp)/2),'+'+c2usd(s,Math.abs(p.tp-p.en)/2)+', half way')}${lev('TP2',f2(s,p.tp),'+'+c2usd(s,Math.abs(p.tp-p.en)))}</div>`;}
+    else txt+=`No box with the trend now. A new one comes after the next break ${r.side>0?'up':'down'}.`;}
+  if(!m){const nb=o&&q.k!=='end'?r.plans[0]:r.plans[1];if(nb)box+=`<p style="margin:8px 0 0"><b>Next box if this SL hits:</b> ${W(nb.g)} LIMIT ${f2(s,nb.en)}, SL ${f2(s,nb.sl)}, TP2 ${f2(s,nb.tp)}.</p>`;const sk=r.skip[0];if(sk)box+=`<p style="margin:6px 0 0;color:var(--mut)">Light grey zone: ${W(sk.g)} at ${f2(s,sk.en)} is against the trend. Skip it.</p>`;}
   if(cl)txt=`Gold is closed until ${when(JDAI.nextGoldOpen(nowS()))}. `+txt;
-  if(m)mk=P>r.hi?['Above the range',C.up]:P<r.lo?['Below the range',C.dn]:[`Inside, ${Math.round((P-r.lo)/(r.hi-r.lo)*100)}% up`,''];else mk=r.bias>0?['Turned UP',C.up]:['Turned DOWN',C.dn];
-  put$('szC',`<div class="ah"><strong style="color:${color}">${head}</strong><span>${right}</span></div><p class="do">${txt}</p>${box}<div class="mk"><span>Market</span><b style="color:${mk[1]}">${mk[0]}${cl?' (closed)':''}</b><b>${f2(s,P)}</b></div>${m?'':`<p style="color:${C.dn}"><b>Demo only.</b> This style looks good in some weeks, but over 10 years it lost about ${s==='GOLD'?'$4,760 on gold':'$1,760 on bitcoin'} at 0.01 lot.</p>`}`);$('szC').style.borderColor=color;
-  const lt=r.trades[r.trades.length-1],e=o||lt;
-  put$('szL',`<h2>How to hold it</h2>${e?`<p style="margin:0 0 8px">${o?'For the running trade':'Example from the last trade, '+when(e.time+900)} (${W(e.dir)} ${f2(s,e.entry)}):</p><table class="at"><thead><tr><th>When price reaches</th><th>Move SL to about</th><th>Then you have</th></tr></thead><tbody>${(m?[2,3,4,6]:[1,3,4,6]).map(k=>{const b=e.entry+e.dir*k*e.risk,v=szSl(e,k,r.trail),d=(v-e.entry)*e.dir,y=(e.best-b)*e.dir>=0;return `<tr${y?' style="font-weight:700"':''}><td>${y?'✓ ':''}${f2(s,b)}</td><td>${f2(s,v)}</td><td style="color:${d>0?C.up:''}">${Math.abs(d)<e.risk*.02?'no loss':sg(d)}</td></tr>`;}).join('')}</tbody></table>`:''}<p>The red steps on the chart show the same SL. It moves only in the profit direction. On laptop MT5 a Trailing Stop of <b>${Math.round(r.trail*100).toLocaleString('en-US')} points</b> (if MT5 shows 2 decimals) does it for you while MT5 is open.</p><p><b>Boxes:</b> grey is the SL side, blue is how far price went. The label is what you really get when the SL closes the trade.</p>`);
+  if(m)mk=P>r.hi?['Above the range',C.up]:P<r.lo?['Below the range',C.dn]:[`Inside, ${Math.round((P-r.lo)/(r.hi-r.lo)*100)}% up`,''];else mk=r.side>0?['Trend UP',C.up]:['Trend DOWN',C.dn];
+  put$('szC',`<div class="ah"><strong style="color:${color}">${head}</strong><span>${right}</span></div><p class="do">${txt}</p>${box}<div class="mk"><span>Market</span><b style="color:${mk[1]}">${mk[0]}${cl?' (closed)':''}</b><b>${f2(s,P)}</b></div>${m?'':`<p><b>Demo first.</b> About 2 of 10 boxes win. Those wins are ${s==='GOLD'?'4':'5'} to ${s==='GOLD'?'5':'6'} times the SL, but there were 24 trades in a row without one.</p>`}`);$('szC').style.borderColor=color;
+  const lt=r.trades[r.trades.length-1],wp=!m&&!o&&q.p,e=o||(wp?{dir:wp.g,entry:wp.en,sl0:wp.sl,risk:wp.risk,best:wp.en}:lt);
+  put$('szL',`<h2>How to hold it</h2>${e?`<p style="margin:0 0 8px">${o?'For the running trade':wp?'For the waiting box':'Example from the last trade, '+when(e.time+900)} (${W(e.dir)} ${f2(s,e.entry)}):</p><table class="at"><thead><tr><th>When price reaches</th><th>Move SL to about</th><th>Then you have</th></tr></thead><tbody>${(m?[2,3,4,6]:[0,1,3,6].map(k=>k+Math.max(1,r.trail/e.risk))).map(k=>{const b=e.entry+e.dir*k*e.risk,v=szSl(e,k,r.trail),d=(v-e.entry)*e.dir,y=(e.best-b)*e.dir>=0;return `<tr${y?' style="font-weight:700"':''}><td>${y?'✓ ':''}${f2(s,b)}</td><td>${f2(s,v)}</td><td style="color:${d>0?C.up:''}">${Math.abs(d)<e.risk*.02?'no loss':sg(d)}</td></tr>`;}).join('')}</tbody></table>`:''}<p>The red steps on the chart show the same SL. It moves only in the profit direction. On laptop MT5 a Trailing Stop of <b>${Math.round(r.trail*100).toLocaleString('en-US')} points</b> (if MT5 shows 2 decimals) does it for you while MT5 is open.</p><p><b>Boxes:</b> grey is the SL side, blue is how far price went. The label is what you really get when the SL closes the trade.${m?'':' The light boxes on the right wait for price; their blue side ends at TP2, the high or low of yesterday or last week.'}</p>${m?'':`<p><b>Like the channel:</b> they close half at TP1 and let the rest run. That needs 0.02 lot, because 0.01 cannot be split. In the 10-year test half at TP1 made ${s==='GOLD'?'$87':'$19'}, holding all with the SL made ${s==='GOLD'?'$1,650':'$440'} at 0.01 lot. But half at TP1 closes in profit more often: about 3 of 10 instead of 2 of 10.</p>`}`);
   const T5=r.trades.slice(-5).reverse();
   put$('szH',`<h2>Last 5 trades</h2>${T5.length?`<table class="at"><thead><tr><th>Time</th><th>Entry</th><th>First SL</th><th>Result</th></tr></thead><tbody>${T5.map(t=>`<tr><td>${new Date((t.time+900)*1000).toLocaleDateString([],{day:'numeric',month:'short'})}<br>${tm(t.time+900)}</td><td><b style="color:${col(t.dir)}">${W(t.dir)}</b><br>${f2(s,t.entry)}</td><td>${f2(s,t.sl0)}</td><td><b style="color:${t.r>.3?C.up:t.r<-.3?C.dn:''}">${sg(t.r*t.risk)}</b><br><small style="color:var(--mut)">${t.res==='open'?'running, ':''}best ${sg(Math.abs(t.best-t.entry))}</small></td></tr>`).join('')}</tbody></table><p>At 0.01 lot, before spread. "Best" is the furthest price during the trade; nobody gets that every time.</p>${szSum(s,r)}`:'<p style="margin:0">No trade in the loaded candles.</p>'}`);
   put$('szT',szTest(m));}
-function szTest(m){const R=m?[['Trades tested','997','2,445'],['Trades per week','about 2','about 5'],['Won','30%','29%'],['Closed near entry','10%','9%'],['Lost','59%','61%'],['Average win','2.6 × the SL','2.7 × the SL'],['Average per trade','+0.15R','+0.20R'],['Older years, to 2021','+0.13R','+0.29R'],['Newer years, 2022 on','+0.17R','+0.12R'],['Losing years','4 of 11','1 of 10'],['Longest run without a win','19','20'],['Usual SL at 0.01 lot now','$10 to $36','$5 to $12'],['Total at 0.01 lot','+$2,150','−$100'],['Worst fall at 0.01 lot','$300','$615']]:[['Trades tested','7,737','10,411'],['Trades per day','about 2','about 3'],['Won','23%','23%'],['Closed near entry','32%','34%'],['Lost','45%','43%'],['Average win','1.5 × the SL','1.5 × the SL'],['Average per trade','−0.11R','−0.04R'],['Newer years, 2022 on','−0.07R','−0.03R'],['Losing years','11 of 11','9 of 10'],['Total at 0.01 lot','about −$4,760','about −$1,760']];
+function szTest(m){const R=m?[['Trades tested','997','2,445'],['Trades per week','about 2','about 5'],['Won','30%','29%'],['Closed near entry','10%','9%'],['Lost','59%','61%'],['Average win','2.6 × the SL','2.7 × the SL'],['Average per trade','+0.15R','+0.20R'],['Older years, to 2021','+0.13R','+0.29R'],['Newer years, 2022 on','+0.17R','+0.12R'],['Losing years','4 of 11','1 of 10'],['Longest run without a win','19','20'],['Usual SL at 0.01 lot now','$10 to $36','$5 to $12'],['Total at 0.01 lot','+$2,150','−$100'],['Worst fall at 0.01 lot','$300','$615']]:[['Trades tested','1,161','1,502'],['Trades per week','about 2','about 3'],['Won','20%','21%'],['Closed near entry','4%','5%'],['Lost','75%','74%'],['Average win','4.4 × the SL','5.6 × the SL'],['Average per trade','+0.03R','+0.38R'],['Older years, to 2021','−0.08R','+0.35R'],['Newer years, 2022 on','+0.19R','+0.40R'],['Losing years','4 of 11','2 of 10'],['Longest run without a win','24','24'],['Usual SL at 0.01 lot now','$20 to $47','$3 to $9'],['Total at 0.01 lot','+$1,650','+$440'],['Worst fall at 0.01 lot','$725','$375']];
   const E=m?`<h2 style="margin-top:14px">Same entries, closed early</h2><table class="at"><thead><tr><th>You close at</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${[['Half the SL distance','69% win, −0.03R','69% win, 0.00R'],['1 × the SL','53% win, −0.01R','52% win, +0.01R'],['Hold with the SL','30% win, +0.15R','29% win, +0.20R']].map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td><b>${q[2]}</b></td></tr>`).join('')}</tbody></table><p>Taking small profits wins more often but earns nothing. The money comes from the few big ones that you hold.</p>`:'';
-  return `<table class="at"><thead><tr><th>Test on old candles</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${R.map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td><b>${q[2]}</b></td></tr>`).join('')}</tbody></table>${E}<p>Gold 2016 to October 2026, Bitcoin 2017 to December 2026, with spread and overnight cost. R is what you lose if the first SL hits. ${m?'With a fixed 0.01 lot bitcoin made nothing, because its SL grew with the price; gold is the one that worked, mostly on BUY. Real results are usually weaker than a test.':'The rule copies the boxes of the Sniper fx stream; his own eye for skipping bad ones is not in it.'} This is information, not financial advice, and the app never places trades.</p>`;}
-function szLines(s,b){aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.lv=null;szB.t=b.map(x=>x.time);szB.sec=TFS[$('tf').value];const r=szR(s);if(!r)return;const m=isM(),last=b[b.length-1].time,R=last+szB.sec*10,q=szSt(s,b[b.length-1].close),t0=szB.t[0],l=(price,color,title,st)=>plines.push(cs.createPriceLine({price,color,lineWidth:st===3?1:2,lineStyle:st===3?2:st,axisLabelVisible:true,title}));
+  return `<table class="at"><thead><tr><th>Test on old candles</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${R.map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td><b>${q[2]}</b></td></tr>`).join('')}</tbody></table>${E}<p>Gold 2016 to October 2026, Bitcoin 2017 to December 2026, with spread and overnight cost. R is what you lose if the first SL hits. ${m?'With a fixed 0.01 lot bitcoin made nothing, because its SL grew with the price; gold is the one that worked, mostly on BUY. Real results are usually weaker than a test.':'Gold made its profit only in 2025 and 2026; before that it was about zero. In bitcoin 5 very big trades made more than half of the profit. The boxes use the same order blocks as the Sniper fx stream, but only with the trend, with a wider SL, and held longer. The same boxes with his short SL, half at TP1 and the rest at TP2, lost about $1,050 on gold in 10 years, though they made about $580 since 2025. His own eye is not in it.'} This is information, not financial advice, and the app never places trades.</p>`;}
+function szLines(s,b){aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;szB.t=b.map(x=>x.time);szB.sec=TFS[$('tf').value];const r=szR(s);if(!r)return;const m=isM(),last=b[b.length-1].time,R=last+szB.sec*10,q=szSt(s,b[b.length-1].close),t0=szB.t[0],l=(price,color,title,st)=>plines.push(cs.createPriceLine({price,color,lineWidth:st===3?1:2,lineStyle:st===3?2:st,axisLabelVisible:true,title}));
   for(const t of r.trades)if((t.end||R)>t0){const v=t.r*t.risk;szB.x.push({t0:t.time+900,t1:t.end?Math.max(t.end,t.time+900+szB.sec*3):R,e:t.entry,sl:t.sl0,tp:t.best,r:t.r,path:t.path,label:t.end?(v>=0?'+':'−')+c2usd(s,v):''});}
-  if(!m){for(const z of r.zones)szB.z.push({t0:z.t,t1:R,hi:z.hi,lo:z.lo});szB.m=r.marks.filter(k=>k.t1>t0);}
-  const o=q.o;if(o&&q.k!=='end'){aiLv=[o.entry,o.sl0,o.sl,o.best];l(o.entry,'#2f7cf6',W(o.dir),0);l(o.sl,C.dn,o.sl===o.sl0?'SL':'SL follows',0);}else if(m){aiLv=[r.hi,r.lo];l(r.hi,C.up,'BUY above',2);l(r.lo,C.dn,'SELL below',2);}}
+  if(!m){const S=szB.sec,P=r.plans.slice(0,2),k0=o1=>o1?11:1,at=(p,k,w,x)=>szB.x.push({t0:last+S*k,t1:last+S*(k+w),e:p.en,sl:p.sl,tp:p.tp,r:0,path:[],label:'',plan:1,...x});
+    P.forEach((p,i)=>at(p,k0(r.open)+i*10,10));for(const p of [...r.plans,...r.skip].slice(0,6))szB.z.push({t0:p.t,t1:last+S*2,hi:p.hi,lo:p.lo,dim:p.g!==r.side});
+    szB.m=r.marks.filter(k=>k.t1>t0);const v=r.lv;for(const [n,p] of [['PDH',v.pdh],['PDL',v.pdl],['PWH',v.pwh],['PWL',v.pwl]])if(p)szB.h.push({n,p,t:last-S*40,t1:last+S*1});if(v.top>v.bot)szB.lv={t0:v.from,t:last,h:v.top,l:v.bot};}
+  const o=q.o;if(o&&q.k!=='end'){aiLv=[o.entry,o.sl0,o.sl,o.best];if(!m){aiLv.push((o.entry+o.tp)/2);l((o.entry+o.tp)/2,C.up,'TP1',3);l(o.tp,C.up,'TP2',3);if(r.plans[0])aiLv.push(r.plans[0].sl);}l(o.entry,'#2f7cf6',W(o.dir),0);l(o.sl,C.dn,o.sl===o.sl0?'SL':'SL follows',0);}else if(q.k==='plan'){const p=q.p;aiLv=[p.en,p.sl,r.plans[1]?r.plans[1].sl:p.sl];l(p.en,'#2f7cf6',W(p.g)+' limit',2);l(p.sl,C.dn,'SL',2);l((p.en+p.tp)/2,C.up,'TP1',3);l(p.tp,C.up,'TP2',3);}else if(m){aiLv=[r.hi,r.lo];l(r.hi,C.up,'BUY above',2);l(r.lo,C.dn,'SELL below',2);}}
 $('szP').onclick=$('aiP').onclick;
 $('szS').onclick=e=>{const b=e.target.closest('button'),st=$('strat');if(b&&b.dataset.v!==st.value){st.value=b.dataset.v;st.dispatchEvent(new Event('change'));showTabs();}};
 if(isS())szCard($('symSel').value,NaN);
@@ -1061,7 +1078,7 @@ function swap(){
   const s=$('symSel').value,tf=$('tf').value;gen++;lastAlert=null;busy=false;aiErr='';
   const c=LD[s+tf],a=tf==='15m'&&(c||isX())&&AID[s];lastData=a&&(!c||a.m15[a.m15.length-1].time>=c.bars[c.bars.length-1].time)?{bars:a.m15.slice(-1500),daily:c?c.daily:null,source:a.src,key:s+tf}:c||null;
   if(lastData)draw(lastData);
-  else{cs.setMarkers([]);cs.setData([]);[s9,s21,s200,sv,sRF,sRQ,...sX].forEach(q=>q.setData([]));plines.forEach(p=>cs.removePriceLine(p));plines=[];aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.lv=null;szB.t=[];viewKey='';$('szJ').hidden=true;
+  else{cs.setMarkers([]);cs.setData([]);[s9,s21,s200,sv,sRF,sRQ,...sX].forEach(q=>q.setData([]));plines.forEach(p=>cs.removePriceLine(p));plines=[];aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;szB.t=[];viewKey='';$('szJ').hidden=true;
     set('sym','Loading '+nm(s)+'…');set('price','—');set('chg','');const p=pAt(s);if(isAI())aiCard(s,p);if(isC())c2Card(s,p);if(isS())szCard(s,p);}
   $('msg').textContent='Loading '+nm(s)+' '+tf+'…';poll(true);}
 async function quick(){
@@ -1080,7 +1097,7 @@ async function poll(full){
       try{await step(s);aiErr='';}catch(e){aiErr=e.message;}
       if(old())return;draw(lastData);
       if(!AID[other(s)]||(c2&&!CR[other(s)])||(sz&&!szR(other(s)))||++aiTick%10===0)try{const q=other(s),tf=$('tf').value;if(!LD[q+tf])await fetchFull(q,tf);await step(q);}catch(e){}if(old())return;}
-    if(lastData){draw(lastData);$('msg').textContent='Live · '+lastData.source+' · '+new Date().toLocaleTimeString();}
+    if(lastData){draw(lastData);if(isS())for(const q of ['GOLD','BTC'])szTouch(q);$('msg').textContent='Live · '+lastData.source+' · '+new Date().toLocaleTimeString();}
   }catch(e){if(old())return;aiErr=e.message;{const s=$('symSel').value,p=pAt(s);if(isAI())aiCard(s,p);if(isC())c2Card(s,p);if(isS())szCard(s,p);}$('msg').textContent='⚠ Could not load prices. '+e.message+' Check your internet.';}
   busy=false;
 }
