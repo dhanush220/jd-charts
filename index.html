@@ -643,7 +643,7 @@ function draw(data){
     if(isFinite(run.tp2))L1(run.tp2,C.up,'TP2',be?0:2);
   }
   const sz=isS(),view=$('symSel').value+$('tf').value+(sz?$('strat').value:''),key=view+(zp?zKey():'')+(on?'':'_raw');
-  const fr=view!==viewKey;if(fr){chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-(sz?innerWidth<700?95:150:140)),to:n+(sz?23:4)});viewKey=view;}if(sz)szAfter(ai,b,fr);
+  const fr=view!==viewKey;if(fr){chart.priceScale('right').applyOptions({autoScale:true});chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-(sz?innerWidth<700?95:150:140)),to:n+(sz?23:4)});viewKey=view;}if(sz)szAfter(ai,b,fr);
 
   const L=b[n-1];
   set('sym',data.source||'');set('price',fx(L.close));
