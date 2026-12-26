@@ -797,12 +797,12 @@ const sun=(y,m,n)=>Date.UTC(y,m,1+(7-new Date(Date.UTC(y,m,1)).getUTCDay())%7+7*
 const off=t=>{const y=new Date(t*1000).getUTCFullYear(),u=day(t)*86400+43200;return (u>=sun(y,2,2)+25200&&u<sun(y,10,1)+21600?4:5)*3600;};   // New York time behind UTC
 const nyMid=t=>{const o=off(t);return day(t-o)*86400+o;};   // UTC moment of New York midnight
 function daily(h1,b){const m=new Map(),t0=b[0].time;for(const x of h1)if(x.time+3600<=t0)m.set(day(x.time),x.close);for(const x of b)m.set(day(x.time),x.close);
-  const k=[...m.keys()],e=em([...m.values()],50);return k.map((d,i)=>({d,up:m.get(d)>e[i]}));}
+  const k=[...m.keys()],e=em([...m.values()],50);return k.map((d,i)=>({d,up:m.get(d)>e[i],e:e[i]}));}
 function analyze(sym,m15,h1,news=[]){
   const ok=sym==='gold'?x=>JDAI.goldOpen(x.time):()=>true,b=m15.slice(0,-1).filter(ok),n=b.length;if(n<320)return null;
   const e200=em(b.map(x=>x.close),200),dy=daily(h1.filter(ok),b),T=[],inN=t=>news.some(z=>Math.abs(t-z)<=NEWS);
-  let j=-1,dup=false,open=null,N=null,L=[];
-  for(let i=0;i<n;i++){const x=b[i],te=x.time+900;while(j+1<dy.length&&(dy[j+1].d+1)*86400<=te)dup=dy[++j].up;
+  let j=-1,dup=false,de=0,open=null,N=null,L=[];
+  for(let i=0;i<n;i++){const x=b[i],te=x.time+900;while(j+1<dy.length&&(dy[j+1].d+1)*86400<=te){dup=dy[++j].up;de=dy[j].e;}
     if(open){const o=open;   // stop first, then the SL follows
       if(x.low<=o.sl){o.r=(Math.min(x.open,o.sl)-o.entry)/o.risk;o.res=o.r<-.15?'SL':o.r<=.15?'BE':'WIN';o.end=te;open=null;}
       else{o.top=Math.max(o.top,x.high);if(o.top>=o.entry+o.risk){if(!o.lock)o.lockAt=te;o.lock=true;o.sl=Math.max(o.sl,o.top-o.risk);}}}
@@ -817,7 +817,7 @@ function analyze(sym,m15,h1,news=[]){
   }
   let plan=Infinity;for(let k=n-SW;k<n;k++)plan=Math.min(plan,b[k].low);plan-=BUF[sym];   // SL if the break came on the next candle
   const z=b[n-1];if(open)open.r=(z.close-open.entry)/open.risk;
-  return {L,te:z.time+900,price:z.close,e200:e200[n-1],dup,trades:T,open,last:z,day:N,plan};
+  return {L,te:z.time+900,price:z.close,e200:e200[n-1],dup,de,trades:T,open,last:z,day:N,plan};
 }
 // clock of one New York day, in real time
 const clock=t=>{const M=nyMid(t);return {M,from:M+H0,to:M+H1,end:M+H2,wk:[0,6].includes(new Date((M+43200)*1000).getUTCDay())};};
@@ -827,12 +827,15 @@ return {analyze,clock};
 const CR={},CH={},c2Seen={},isC=()=>$('strat').value==='c220',C2LOT=.01,c2usd=(s,d)=>{const v=Math.abs(d)*C2LOT*(s==='GOLD'?100:1);return '$'+(v>=100?Math.round(v).toLocaleString('en-US'):v.toFixed(v<10?2:1));};
 async function c2Step(s){   // JD AI already loads the candles; this adds about 45 older days, so the last 5 trades are always there
   const d=AID[s],a=d.m15[0].time;let H=CH[s];
+  const more=async(tf,end,max)=>{let o=[];try{for(let p=0;p<4&&o.length<max;p++){const g=await get(s,tf,1500,end),q=g.bars;if(g.source!==d.src||(o.length&&q[0].time>=o[0].time))break;o=q.concat(o);end=q[0].time*1000-1;}}catch(e){}return o;};
   if(!H||H.src!==d.src||H.b[H.b.length-1].time+900<a||(H.short&&Date.now()-H.at>6e5)){
-    const more=async(tf,end,max)=>{let o=[];try{for(let p=0;p<4&&o.length<max;p++){const g=await get(s,tf,1500,end),q=g.bars;if(g.source!==d.src||(o.length&&q[0].time>=o[0].time))break;o=q.concat(o);end=q[0].time*1000-1;}}catch(e){}return o;};
     const b=await more('15m',a*1000-1,4400),h=await more('1h',d.h1[0].time*1000-1,2900);
     H=CH[s]={src:d.src,b,h,short:b.length<3000,at:Date.now()};}
   H.b=H.b.filter(x=>x.time<a).concat(d.m15);const k=H.b[H.b.length-2].time+newsList().join();
-  if(!CR[s]||CR[s].k!==k){CR[s]={k,r:C220.analyze(AN[s],H.b,H.h.filter(x=>x.time<d.h1[0].time).concat(d.h1),newsList())};c2Alert(s,CR[s].r);}}
+  if(!CR[s]||CR[s].k!==k){CR[s]={k,r:C220.analyze(AN[s],H.b,H.h.filter(x=>x.time<d.h1[0].time).concat(d.h1),newsList())};c2Alert(s,CR[s].r);}
+  if(CR[s].r&&CR[s].r.trades.length<5&&!H.done&&(H.n=(H.n||0)+1)<6){   // a quiet market has few BUYs: read older months until there are 5 trades
+    const o=await more('15m',H.b[0].time*1000-1,5900),h=o.length?await more('1h',(H.h.length?H.h:d.h1)[0].time*1000-1,1500):[];if(o.length<1400)H.done=true;
+    if(o.length){H.b=o.concat(H.b);H.h=h.concat(H.h);const z=c2Seen[s];CR[s]={k,r:C220.analyze(AN[s],H.b,H.h.filter(x=>x.time<d.h1[0].time).concat(d.h1),newsList())};c2Seen[s]=z;}}}
 const c2R=s=>CR[s]&&CR[s].r,c2Fresh=o=>!!o&&nowS()-(o.time+900)<=1800;
 function c2Alert(s,r){if(!r)return;const o=r.open,z=r.trades[r.trades.length-1],id=o?(o.lock?'L':'B')+o.time:z?'E'+z.time:'',old=c2Seen[s];c2Seen[s]=id;
   if(old===undefined||!id||id===old||!alertsOn||shut(s))return;
@@ -848,7 +851,8 @@ function c2Card(s,P){
   put$('c2P',['GOLD','BTC'].map(q=>{const [t,c]=c2State(q);return `<button type="button" data-s="${q}" aria-pressed="${q===s}">${nm(q)}<small style="color:${c}">${t}</small></button>`;}).join(''));
   const r=c2R(s);$('c3').hidden=!r;if(!r){put$('c2C',`<p>${aiErr?'Could not load the candles: '+aiErr:'Reading 2 months of candles…'}</p>`);return;}
   const cl=shut(s),o=r.open,n=nowS(),k=C220.clock(n),D=r.day,today=D.M===k.M,nx=c2Next(s,n),lev=(a,v,x)=>`<div><span>${a}</span><b>${v}</b><small>${x}</small></div>`;let head='NO TRADE',color='',right='',txt='',box='';if(cl)P=r.price;
-  const up2=P>r.e200&&r.L[1],mk=cl?['Closed','']:k.wk?['Weekend','']:up2?['UP, BUY allowed',C.up]:[!r.L[1]?'DOWN, no BUY':'Below EMA 200, no BUY',C.dn];
+  const up2=P>r.e200&&r.L[1],rest=cl?', closed':k.wk?', weekend':'',mk=up2?['UP'+(rest||', BUY allowed'),C.up]:[!r.L[1]?'DOWN'+(rest||', no BUY'):'Below EMA 200'+(rest||', no BUY'),C.dn];
+  const dn=r.L[1]?'':` <b>The daily trend is down, so BUY is off</b> until a day closes above about ${f2(s,r.de)}.`;
   const nxt=`Next watch: ${day(nx.from)}, ${tm(nx.from)} to ${tm(nx.to)}.`;
   if(o){const lb=lastBar(s),pl=P-o.entry,hit=!cl&&lb.low<=o.sl,top=Math.max(o.top,cl?0:lb.high),lk=top>=o.entry+o.risk,sl=lk?Math.max(o.sl,top-o.risk):o.sl;color=C.up;
     right=`<b style="color:${pl>=0?C.up:C.dn}">${pl>=0?'+':'−'}${c2usd(s,pl)}</b><br>at 0.01 lot`;
@@ -856,21 +860,21 @@ function c2Card(s,P){
     if(hit){head='Trade closed';color='';txt='Price touched the SL. This trade is over; wait for the next BUY.';}
     else if(c2Fresh(o)&&!cl){const far=P>o.entry+o.risk*.15;head=far?'BUY, too late':'BUY';txt=far?`Price already ran above ${f2(s,o.entry+o.risk*.15)}. Skip it, don't chase.`:`All rules are met. BUY 0.01 lot at market, near <b>${f2(s,o.entry)}</b>, and set SL <b>${f2(s,o.sl0)}</b> in the same order. No TP. Above ${f2(s,o.entry+o.risk*.15)}, skip it.`;}
     else{head='BUY running';txt=(lk?`Move the SL up to <b>${f2(s,sl)}</b> and let it run. Never move it down.`:'Keep the SL where it is. Don\'t close early.')+' Not in this trade? Don\'t enter now.';}}
-  else if(cl){head='Closed';txt=`Gold opens ${when(JDAI.nextGoldOpen(n))}. ${nxt}`;}
-  else if(k.wk)txt=`No trades at the weekend: New York is closed. ${nxt}`;
-  else if(n<k.from)txt=`New York opens at <b>${tm(k.from)}</b>. The app marks the high of the first hour (${tm(k.from)} to ${tm(k.to)}), then waits for the break until ${tm(k.end)}.`;
-  else if(n<k.to+20)txt=`New York's first hour is running. The high is being marked until <b>${tm(k.to)}</b>. Nothing to do before that.`;
+  else if(cl){head='Closed';txt=`Gold opens ${when(JDAI.nextGoldOpen(n))}. ${nxt}${dn}`;}
+  else if(k.wk)txt=`No trades at the weekend: New York is closed. ${nxt}${dn}`;
+  else if(n<k.from)txt=`New York opens at <b>${tm(k.from)}</b>. The app marks the high of the first hour (${tm(k.from)} to ${tm(k.to)}), then waits for the break until ${tm(k.end)}.${dn}`;
+  else if(n<k.to+20)txt=`New York's first hour is running. The high is being marked until <b>${tm(k.to)}</b>. Nothing to do before that.${dn}`;
   else if(today&&D.done)txt=D.why==='in'?`Today's trade is finished. One trade a day is enough. ${nxt}`:`The break came at ${tm(D.done)}, but ${D.why||'a rule failed'}. No trade today. ${nxt}`;
   else if(n>=k.end)txt=`No break before ${tm(k.end)}, so no trade today. ${nxt}`;
   else if(r.L[0]&&r.L[1]){head='GET READY';color='#f39c12';right=`until ${tm(k.end)}`;txt=`BUY comes only if a 15m candle <b>closes</b> above <b>${isFinite(D.hi)?f2(s,D.hi):'the first-hour high'}</b>. Don't enter before the close.`;box=isFinite(D.hi)?`<div class="lv">${lev('Entry: close above',f2(s,D.hi),'New York first-hour high')}${lev('Price now',f2(s,P),P>D.hi?'above, wait for the close':f2(s,D.hi-P)+' below')}${lev('SL, if it breaks now','about '+f2(s,r.plan),'−'+c2usd(s,Math.max(D.hi,P)-r.plan)+' if hit')}</div>`:'';}
-  else txt=`${r.L[0]?'The daily trend is down':'Price is below EMA 200'}, so BUY is not allowed now. ${r.L[1]?`It can still come if price gets back above it before ${tm(k.end)}.`:nxt}`;
+  else txt=r.L[1]?`Price is below EMA 200, so BUY is not allowed now. It can still come if price gets back above it before ${tm(k.end)}.`:`No BUY today.${dn} ${nxt}`;
   put$('c2C',`<div class="ah"><strong style="color:${color}">${head}</strong><span>${right}</span></div><p class="do">${txt}</p>${box}<div class="mk"><span>Market</span><b style="color:${mk[1]}">${mk[0]}</b><b>${f2(s,P)}</b></div>`);$('c2C').style.borderColor=color;
   const live=!cl&&today&&!k.wk,L=c2Fresh(o)?[true,true,true,true,true,true]:[P>r.e200,r.L[1],live&&n>=k.to&&D.k>=4,false,!newsList().some(t=>Math.abs(t-n)<=1800),!o],ks=k.from>n&&!k.wk?k:live?k:nx;
-  put$('c2L',`<h2>Rules for a BUY</h2><ul class="ck">${[['Price above EMA 200 (15m)',f2(s,r.e200)],['Daily trend is up','last day above its 50-day EMA'],['New York first hour is over',`${tm(ks.from)} to ${tm(ks.to)}`],['15m candle closed above that high',`before ${tm(ks.end)}`],['No big US news within 30 minutes','CPI, jobs, Fed'],['No trade already running','one a day']].map((q,i)=>`<li><b style="color:${L[i]?C.up:'var(--mut)'}">${L[i]?'✓':'✗'}</b><div>${q[0]}<small>${q[1]}</small></div></li>`).join('')}</ul><p><b>Always:</b> 0.01 lot. SL goes in with the entry and never moves down. No TP: the SL follows the profit. First 30 trades on demo.</p>`);
+  put$('c2L',`<h2>Rules for a BUY</h2><ul class="ck">${[['Price above EMA 200 (15m)',f2(s,r.e200)],['Daily trend is up','a day must close above '+f2(s,r.de)],['New York first hour is over',`${tm(ks.from)} to ${tm(ks.to)}`],['15m candle closed above that high',`before ${tm(ks.end)}`],['No big US news within 30 minutes','CPI, jobs, Fed'],['No trade already running','one a day']].map((q,i)=>`<li><b style="color:${L[i]?C.up:'var(--mut)'}">${L[i]?'✓':'✗'}</b><div>${q[0]}<small>${q[1]}</small></div></li>`).join('')}</ul><p><b>Always:</b> 0.01 lot. SL goes in with the entry and never moves down. No TP: the SL follows the profit. First 30 trades on demo.</p>`);
   const lt=r.trades[r.trades.length-1],E=o?[o.entry,o.risk,Math.max(o.top,cl?0:lastBar(s).high)]:isFinite(D.hi)&&today&&!D.done&&head==='GET READY'?[Math.max(D.hi,P),Math.max(D.hi,P)-r.plan,0]:lt?[lt.entry,lt.risk,lt.top]:null;
   put$('c2S',`<h2>How to move the SL</h2>${E?`<p style="margin:0 0 8px">${o?'For the running trade:':head==='GET READY'?'Plan, if the BUY comes now:':`Example from the last trade (${when(lt.time+900)}):`}</p>${c2Steps(s,...E)}<p>Then keep going the same way: the SL stays <b>${f2(s,E[1])}</b> behind the highest price. Only up, never down. On laptop MT5: right-click the trade, Trailing Stop, Custom, <b>${Math.round(E[1]*100).toLocaleString('en-US')} points</b> (if MT5 shows 2 decimals); keep MT5 open. Phone MT5 has no trailing stop, so move it by hand.</p>`:'<p style="margin:0">Steps appear with the first trade.</p>'}`);
   const T5=r.trades.slice(-5).reverse();
-  put$('c2H',`<h2>Last 5 trades</h2>${T5.length?`<table class="at"><thead><tr><th>Time</th><th>Entry</th><th>First SL</th><th>Result</th></tr></thead><tbody>${T5.map(t=>`<tr><td>${new Date((t.time+900)*1000).toLocaleDateString([],{day:'numeric',month:'short'})}<br>${tm(t.time+900)}</td><td>${f2(s,t.entry)}</td><td>${f2(s,t.sl0)}</td><td><b style="color:${t.r>.15?C.up:t.r<-.15?C.dn:''}">${t.r>=0?'+':'−'}${c2usd(s,t.r*t.risk)}</b><br><small style="color:var(--mut)">${({SL:'stop loss',BE:'closed at entry',WIN:'SL followed, profit',open:'running'})[t.res]}</small></td></tr>`).join('')}</tbody></table><p>BUY only, at 0.01 lot, before spread.</p>`:'<p style="margin:0">No BUY in the last 2 months of candles.</p>'}`);}
+  put$('c2H',`<h2>Last 5 trades</h2>${T5.length?`<table class="at"><thead><tr><th>Time</th><th>Entry</th><th>First SL</th><th>Result</th></tr></thead><tbody>${T5.map(t=>`<tr><td>${new Date((t.time+900)*1000).toLocaleDateString([],{day:'numeric',month:'short'})}<br>${tm(t.time+900)}</td><td>${f2(s,t.entry)}</td><td>${f2(s,t.sl0)}</td><td><b style="color:${t.r>.15?C.up:t.r<-.15?C.dn:''}">${t.r>=0?'+':'−'}${c2usd(s,t.r*t.risk)}</b><br><small style="color:var(--mut)">${({SL:'stop loss',BE:'closed at entry',WIN:'SL followed, profit',open:'running'})[t.res]}</small></td></tr>`).join('')}</tbody></table><p>BUY only, at 0.01 lot, before spread.</p>`:'<p style="margin:0">No BUY in the loaded candles.</p>'}`);}
 const C2TEST=[['Trades tested','405','473'],['BUYs per month','about 3','about 4'],['Won','47%','48%'],['Closed at entry','9%','8%'],['Lost','43%','43%'],['Average win','1.4 × the SL','1.3 × the SL'],['Average per trade','+0.22R','+0.20R'],['Older years, to 2021','+0.28R','+0.23R'],['Newer years, 2022 on','+0.17R','+0.15R'],['2025 and 2026','+27R','−2R'],['Losing years','2 of 11, small','3 of 10, small'],['Longest losing run','7','5'],['Worst fall','14 SLs','20 SLs'],['Usual SL at 0.01 lot','$18 to $61','$7 to $22']];
 $('c2T').innerHTML=`<table class="at"><thead><tr><th>Test on old candles</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${C2TEST.map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td><b>${q[2]}</b></td></tr>`).join('')}</tbody></table><p>Gold 2016 to October 2026, Bitcoin 2017 to December 2026, with spread and overnight cost, without the news rule. R is what you lose if the SL hits. SELL lost money in the same test, so there is no SELL here. On Bitcoin the profit stopped in the last two years, so gold comes first. Real results are usually weaker than a test. This is information, not financial advice, and the app never places trades.</p>`;
 function c2Lines(s){aiLv=[];const r=c2R(s);if(!r)return;const o=r.open,l=(price,color,title,st)=>plines.push(cs.createPriceLine({price,color,lineWidth:2,lineStyle:st,axisLabelVisible:true,title}));
