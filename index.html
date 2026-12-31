@@ -76,7 +76,12 @@ button.btn{min-height:44px}
     </select>
     <button class="btn" id="alertBtn" type="button">Turn on alerts</button>
     <details id="ind"><summary>Indicators: <span id="indN" style="margin-left:6px"></span></summary><div class="tabs" id="tabs"></div></details>
-    <dialog id="dlg"><div class="dh"><b id="dlgT"></b><button class="btn" id="dlgX" type="button">Done</button></div><div id="diy" hidden></div><h3>Chart lines and trade rules</h3><p data-old>Rule filters = EMA 200 trend, VWAP not flat, reward:risk 1.5 or more, max 2 trades a day.</p><div class="tg">
+    <dialog id="dlg"><div class="dh"><b id="dlgT"></b><button class="btn" id="dlgX" type="button">Done</button></div><div id="diy" hidden></div><div id="tlS" hidden><h3>Trendline settings</h3><div class="tg">
+    <label>Swing length <input id="tlN" type="number" inputmode="numeric" min="3" max="60" step="1"></label>
+    <label>Slope <input id="tlM" type="number" inputmode="decimal" min="0" max="10" step="0.1"></label>
+    <label>Slope method <select id="tlK" style="font-size:16px"><option value="atr">ATR</option><option value="stdev">Stdev</option><option value="linreg">Linreg</option></select></label>
+    <label><input id="tlB" type="checkbox"> Backpaint</label>
+    </div><p>Backpaint on: lines start at the high or low, drawn back in time. They look perfect but were not there live. The Break marks stay the same.</p><button class="btn" id="tlR" type="button">Back to 21, 1.2, ATR</button></div><h3>Chart lines and trade rules</h3><p data-old>Rule filters = EMA 200 trend, VWAP not flat, reward:risk 1.5 or more, max 2 trades a day.</p><div class="tg">
     <label><input id="ha" type="checkbox" checked> Heikin Ashi</label>
     <label><input id="e9" type="checkbox" checked><span class="sw" style="background:#2f7cf6"></span>EMA 9</label>
     <label><input id="e21" type="checkbox" checked><span class="sw" style="background:#f39c12"></span>EMA 21</label>
@@ -551,7 +556,7 @@ function showTabs(){const st=$('strat');$('indN').textContent=st.selectedOptions
   $('tabs').replaceChildren(...[...st.options].filter(o=>!o.hidden).map((o,i)=>{const b=document.createElement('button'),m=document.createElement('small');
     b.type='button';b.setAttribute('aria-pressed',o.selected||(o.value==='bm'&&(st.value==='sz'||st.value==='tl')));b.textContent=`${i+1}. ${o.text}`;m.textContent=o.dataset.n||'';b.append(m);
     b.onclick=()=>{if(st.value===o.value)return;st.value=o.value;st.dispatchEvent(new Event('change'));showTabs();};return b;}));
-  const c2=$('strat').value==='c220',ax=isX();['e9','e21','vw'].forEach(k=>$(k).closest('label').hidden=isZP()||ax);['pv','flt','buf'].forEach(k=>$(k).closest('label').hidden=ax);$('diy').hidden=!isZP();
+  const c2=$('strat').value==='c220',ax=isX();['e9','e21','vw'].forEach(k=>$(k).closest('label').hidden=isZP()||ax);['pv','flt','buf'].forEach(k=>$(k).closest('label').hidden=ax);$('diy').hidden=!isZP();$('tlS').hidden=!isTL();
   $('ai').hidden=$('ai2').hidden=!isAI();$('c2').hidden=$('c3').hidden=!c2;$('sz').hidden=$('sz3').hidden=!isS();ySync();if(!isS())$('szJ').hidden=true;$('symSel').hidden=ax;document.querySelectorAll('[data-old]').forEach(e=>e.hidden=ax);}
 showTabs();
 
@@ -1093,32 +1098,39 @@ function szLines(s,b){szB.tl=[];if(isTL())return tlLines(s,b);aiLv=[];szB.x=[];s
   const o=q.o;if(o&&q.k!=='end'){aiLv=[o.entry,o.sl0,o.sl,o.best];if(!m){aiLv.push(o.tp);l((o.entry+o.tp)/2,C.up,'TP1',3);l(o.tp,C.up,'TP2',3);if(r.plans[0])aiLv.push(r.plans[0].sl);}l(o.entry,'#2f7cf6',W(o.dir),0);l(o.sl,C.dn,o.sl===o.sl0?'SL':'SL follows',0);}else if(q.k==='plan'){const p=q.p;aiLv=[p.en,p.sl,p.tp,r.plans[1]?r.plans[1].sl:p.sl];l(p.en,'#2f7cf6',W(p.g)+' limit',2);l(p.sl,C.dn,'SL',2);l((p.en+p.tp)/2,C.up,'TP1',3);l(p.tp,C.up,'TP2',3);}else if(m){aiLv=[r.hi,r.lo];l(r.hi,C.up,'BUY above',2);l(r.lo,C.dn,'SELL below',2);}}
 $('szP').onclick=$('aiP').onclick;
 $('szS').onclick=e=>{const b=e.target.closest('button'),st=$('strat');if(b&&b.dataset.v!==st.value){st.value=b.dataset.v;st.dispatchEvent(new Event('change'));showTabs();}};
-if(isS())szCard($('symSel').value,NaN);
-// ---------- Trendline breaks: own code for the known rule (highest or lowest point of 14 candles each side, line slopes by the average range / 14) ----------
+// ---------- Trendline breaks: own code for the known rule (highest or lowest point of 21 candles each side, line slopes by 1.2 x the average range / 21; JD's own settings) ----------
 // Closed candles only and drawn where it was known at that moment, so nothing moves back in time. It shows breaks, not entries.
-const TLN=14,tlC={},tlSeen={};
-function tlCalc(b){const n=b.length,L=TLN,up=new Array(n).fill(null),lo=new Array(n).fill(null),B=[];let a=0,U=null,D=null,su=0,sd=0,u=0,d=0,ku=0,kd=0;
+const TLD={n:21,m:1.2,k:'atr',b:false},TL={...TLD},tlC={},tlSeen={};
+function tlPut(q){const n=Math.round(+q.n),m=+q.m;TL.n=n>=3&&n<=60?n:TLD.n;TL.m=isFinite(m)&&m>=0&&m<=10?m:TLD.m;TL.k=['atr','stdev','linreg'].includes(q.k)?q.k:'atr';TL.b=!!q.b;$('tlN').value=TL.n;$('tlM').value=TL.m;$('tlK').value=TL.k;$('tlB').checked=TL.b;}
+try{tlPut(JSON.parse(localStorage.getItem('jdtl')||'null')||TLD);}catch(e){tlPut(TLD);}
+function tlSet(q){tlPut(q);try{localStorage.setItem('jdtl',JSON.stringify(TL));}catch(e){}for(const o of [tlC,tlSeen])for(const k of Object.keys(o))delete o[k];if(lastData)draw(lastData);}
+$('tlS').addEventListener('change',()=>tlSet({n:$('tlN').value,m:$('tlM').value,k:$('tlK').value,b:$('tlB').checked}));$('tlR').onclick=()=>tlSet(TLD);
+const tlName=()=>`swing ${TL.n}, slope ${TL.m}, ${{atr:'ATR',stdev:'Stdev',linreg:'Linreg'}[TL.k]}, backpaint ${TL.b?'on':'off'}`;
+// how much the line falls or rises per candle
+function tlSlope(b,i,a){const L=TL.n;if(TL.k==='atr')return a/L*TL.m;let c=0,k=0,ck=0,cc=0,kk=0;for(let j=i-L+1;j<=i;j++){const x=b[j].close,q=j-i;c+=x;k+=q;ck+=x*q;cc+=x*x;kk+=q*q;}c/=L;k/=L;
+  return TL.k==='stdev'?Math.sqrt(Math.max(0,cc/L-c*c))/L*TL.m:Math.abs(ck/L-c*k)/(kk/L-k*k)/2*TL.m;}
+function tlCalc(b){const n=b.length,L=TL.n,up=new Array(n).fill(null),lo=new Array(n).fill(null),B=[];let a=0,U=null,D=null,su=0,sd=0,u=0,d=0,ku=0,kd=0;
   for(let i=0;i<n;i++){const x=b[i],p=b[i-1],t=p?Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)):x.high-x.low;a=i<L?(a*i+t)/(i+1):a+(t-a)/L;if(i<2*L)continue;
     const k=i-L;let ph=true,pl=true;for(let j=k-L;j<=i;j++){if(j===k)continue;if(j<k?b[j].high>=b[k].high:b[j].high>b[k].high)ph=false;if(j<k?b[j].low<=b[k].low:b[j].low<b[k].low)pl=false;}
-    if(ph){su=a/L;U=b[k].high;ku=i;}else if(U!==null)U-=su;if(pl){sd=a/L;D=b[k].low;kd=i;}else if(D!==null)D+=sd;
-    if(U!==null){up[i]={v:U-su*L,k:ku};if(ph)u=0;else if(!u&&x.close>up[i].v){u=1;B.push({i,g:1,p:x.close,time:x.time});}}
-    if(D!==null){lo[i]={v:D+sd*L,k:kd};if(pl)d=0;else if(!d&&x.close<lo[i].v){d=1;B.push({i,g:-1,p:x.close,time:x.time});}}}
+    if(ph){su=tlSlope(b,i,a);U=b[k].high;ku=i;}else if(U!==null)U-=su;if(pl){sd=tlSlope(b,i,a);D=b[k].low;kd=i;}else if(D!==null)D+=sd;
+    if(U!==null){up[i]={v:U-su*L,k:ku,s:-su};if(ph)u=0;else if(!u&&x.close>up[i].v){u=1;B.push({i,g:1,p:x.close,time:x.time});}}
+    if(D!==null){lo[i]={v:D+sd*L,k:kd,s:sd};if(pl)d=0;else if(!d&&x.close<lo[i].v){d=1;B.push({i,g:-1,p:x.close,time:x.time});}}}
   return {b,up,lo,B,n,nu:U===null||u?null:U-su*(L+1),nd:D===null||d?null:D+sd*(L+1)};}
-function tlGet(s,bars){const tf=$('tf').value,b=bars||(LD[s+tf]&&LD[s+tf].bars);if(!b||b.length<60)return null;const k=tf+OC.d+'|'+b[0].time+'|'+b[b.length-1].time,c=tlC[s];if(c&&c.k===k)return c.r;return (tlC[s]={k,r:tlCalc(b.slice(0,-1))}).r;}
+function tlGet(s,bars){const tf=$('tf').value,b=bars||(LD[s+tf]&&LD[s+tf].bars);if(!b||b.length<2*TL.n+20)return null;const k=tf+OC.d+tlName()+'|'+b[0].time+'|'+b[b.length-1].time,c=tlC[s];if(c&&c.k===k)return c.r;return (tlC[s]={k,r:tlCalc(b.slice(0,-1))}).r;}
 function tlRow(s,g){const r=tlGet(s),z=r&&r.B[r.B.length-1];if(!z)return '';return `<div class="mk"><span>Trendline ${$('tf').selectedOptions[0].text}</span><b style="color:${col(z.g)}">${z.g>0?'Up break':'Down break'}</b><b>${g?(z.g===g?'same side':'opposite side'):f2(s,z.p)}</b></div>`;}
 function tlTab(s){const r=tlGet(s),z=r&&r.B[r.B.length-1];return !z?['Loading…','']:[z.g>0?'Up break':'Down break',col(z.g)];}
 function tlLines(s,b){aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;szB.t=b.map(x=>x.time);szB.sec=TFS[$('tf').value];szB.tl=[];const r=tlGet(s,b);if(!r)return;
-  for(const [A,g] of [[r.up,1],[r.lo,-1]]){let a=null;for(let i=0;i<=r.n;i++){const q=i<r.n?A[i]:null;if(a&&(!q||q.k!==a.k)){const e=A[i-1];if(i-1>a.i)szB.tl.push({t0:r.b[a.i].time,p0:a.v,t1:r.b[i-1].time,p1:e.v,g});a=null;}if(q&&!a)a={...q,i};}}
+  for(const [A,g] of [[r.up,1],[r.lo,-1]]){let a=null;for(let i=0;i<=r.n;i++){const q=i<r.n?A[i]:null;if(a&&(!q||q.k!==a.k)){const w=TL.b?TL.n:0,i0=a.i-w,i1=q?i-1-w:i-1;if(i1>i0)szB.tl.push({t0:r.b[i0].time,p0:a.v-a.s*w,t1:r.b[i1].time,p1:a.v+a.s*(i1-a.i),g});a=null;}if(q&&!a)a={...q,i};}}
   const last=r.b[r.n-1].time,ext=(A,v,g)=>{const e=A[r.n-1];if(v!=null&&e)szB.tl.push({t0:last,p0:e.v,t1:last+szB.sec*9,p1:e.v+(v-e.v)*9,g,dash:1});};ext(r.up,r.nu,1);ext(r.lo,r.nd,-1);if(szReq)szReq();
   const z=r.B[r.B.length-1],id=s+$('tf').value,t=z?z.time:0,old=tlSeen[id];tlSeen[id]=t;if(old!==undefined&&t>old&&alertsOn&&!shut(s))notify(`Trendline ${z.g>0?'UP':'DOWN'} break ${nm(s)} ${$('tf').value} at ${f2(s,z.p)}. A break only, not an entry.`);}
 function tlMarks(s,b){const r=tlGet(s,b);return r?r.B.map(q=>({time:T(q.time),position:q.g>0?'belowBar':'aboveBar',color:col(q.g),shape:q.g>0?'arrowUp':'arrowDown',text:'Break'})):[];}
 function tlCard(s,P){const r=tlGet(s);$('sz3').hidden=!r;if(!r){put$('szC',`<p>${aiErr?'Could not load the candles: '+aiErr:'Loading candles…'}</p>`);return;}
   const tf=$('tf').selectedOptions[0].text,z=r.B[r.B.length-1],day=t=>new Date(t*1000).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}),sec=TFS[$('tf').value],lev=(a,v,x)=>`<div><span>${a}</span><b>${v}</b><small>${x}</small></div>`,sg=v=>(v>=0?'+':'−')+c2usd(s,v);
-  put$('szC',`<div class="ah"><strong style="color:${z?col(z.g):''}">${z?(z.g>0?'UP break':'DOWN break'):'No break yet'}</strong><span>${tf} candles</span></div><p class="do">${z?`Last break: a ${tf} candle closed ${z.g>0?'above the falling':'below the rising'} line at <b>${f2(s,z.p)}</b>, ${day(z.time+sec)}.`:''} A break is not an entry by itself. For gold entries use Big Move.</p><div class="lv">${lev('Next up break',r.nu==null?'—':f2(s,r.nu),r.nu==null?'already broken, waiting for a new line':`if a ${tf} candle closes above`)}${lev('Next down break',r.nd==null?'—':f2(s,r.nd),r.nd==null?'already broken, waiting for a new line':`if a ${tf} candle closes below`)}</div>`);
+  put$('szC',`<div class="ah"><strong style="color:${z?col(z.g):''}">${z?(z.g>0?'UP break':'DOWN break'):'No break yet'}</strong><span>${tf} candles</span></div><p class="do">${z?`Last break: a ${tf} candle closed ${z.g>0?'above the falling':'below the rising'} line at <b>${f2(s,z.p)}</b>, ${day(z.time+sec)}.`:''} A break is not an entry by itself. For gold entries use Big Move.</p><button class="btn" type="button" data-tls style="margin:0 0 10px">Settings: ${TL.n}, ${TL.m}, ${TL.k==='atr'?'ATR':TL.k==='stdev'?'Stdev':'Linreg'}</button><div class="lv">${lev('Next up break',r.nu==null?'—':f2(s,r.nu),r.nu==null?'already broken, waiting for a new line':`if a ${tf} candle closes above`)}${lev('Next down break',r.nd==null?'—':f2(s,r.nd),r.nd==null?'already broken, waiting for a new line':`if a ${tf} candle closes below`)}</div>`);
   const now=isFinite(P)?P:r.b[r.n-1].close,H=r.B.slice(-5).map(q=>{const o=r.B.find(w=>w.i>q.i&&w.g!==q.g);return {q,o,v:((o?o.p:now)-q.p)*q.g};}).reverse();
   put$('szH',`<h2>Last 5 breaks</h2>${H.length?`<table class="at"><thead><tr><th>Time</th><th>Side</th><th>Price</th><th>Until opposite break</th></tr></thead><tbody>${H.map(({q,o,v})=>`<tr><td>${day(q.time+sec)}</td><td style="color:${col(q.g)};font-weight:700">${q.g>0?'UP':'DOWN'}</td><td>${f2(s,q.p)}</td><td style="color:${v>=0?C.up:C.dn}">${sg(v)}${o?'':' so far'}</td></tr>`).join('')}</tbody></table><p>At 0.01 lot, without spread and without a stop loss.</p>`:'<p>No breaks in the loaded candles.</p>'}`);
-  put$('szL',`<h2>How to read it</h2><ul class="ck"><li>Red line falls from the last high. Green line rises from the last low.</li><li>Lines use real candles, closed ones only. They are drawn where they stood at that time, so they never move back.</li><li>Dashed part = where the line goes next.</li></ul>`);
-  put$('szT',`<table class="at"><thead><tr><th>15m, 0.01 lot, after spread</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${[['Entry on every break, TP = SL','−$660','+$290'],['TP = 2 × SL','+$1,320','+$1,310'],['Of that, up to 2021','−$740','+$540'],['Worst fall (TP 2 × SL)','$1,130','$265'],['Big Move, same years','+$2,090','+$150']].map(q=>`<tr><td>${q[0]}</td><td>${q[1]}</td><td>${q[2]}</td></tr>`).join('')}</tbody></table><p>SL in the test: 1.5 × the average 1-hour range, closed after 24 hours at the latest. Past results do not promise future ones.</p>`);}
+  put$('szL',`<h2>How to read it</h2><ul class="ck"><li>Red line falls from the last high. Green line rises from the last low.</li><li>Lines use real candles, closed ones only. They are drawn where they stood at that time, so they never move back.</li><li>Dashed part = where the line goes next.</li><li>Settings now: ${tlName()}.</li>${TL.b?'<li><b>Backpaint is on:</b> the lines are drawn back in time and were not there live.</li>':''}</ul>`);
+  put$('szT',`<table class="at"><thead><tr><th>15m, swing 21, slope 1.2, 0.01 lot, after spread</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${[['Entry on every break, TP = SL','+$290','−$90'],['TP = 2 × SL','+$400','+$350'],['Of that, up to 2021','−$800','+$210'],['Worst fall (TP 2 × SL)','$1,650','$330'],['1H candles, SL follows','+$1,820','+$810'],['Big Move, same years','+$2,090','+$150']].map(q=>`<tr><td>${q[0]}</td><td>${q[1]}</td><td>${q[2]}</td></tr>`).join('')}</tbody></table><p>SL in the test: 1.5 × the average 1-hour range, closed after 24 hours at the latest. Past results do not promise future ones.</p>`);}
 // ---------- end JD Big Move ----------
 let lastData=null,srcIdx={GOLD:0,BTC:0},ticks=0;
 const BYBIT_IV={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'};
@@ -1150,7 +1162,7 @@ $('ocF').onsubmit=e=>{e.preventDefault();const v=parseFloat($('ocI').value.repla
   if(!isFinite(v))return no('Type the gold price you see in Octa, for example '+(b[b.length-1].close-3).toFixed(2)+'.');
   const d=Math.round((v-(b[b.length-1].close-OC.d))*100)/100;if(Math.abs(d)>60)return no('That is more than $60 away from the Binance price. Check the number.');
   $('ocI').value='';$('ocI').blur();ocSet(d);};
-$('ocX').onclick=()=>ocSet(0);
+$('ocX').onclick=()=>ocSet(0);$('szC').addEventListener('click',e=>{if(e.target.closest('[data-tls]'))$('dlg').showModal();});
 async function get(sym,tf,n,end){
   const list=SOURCES[sym];let err='';
   for(let k=0;k<list.length;k++){
@@ -1199,6 +1211,7 @@ async function poll(full){
   busy=false;
 }
 
+if(isS())szCard($('symSel').value,NaN);
 zpPanel();leg();ocShow();
 $('leg').onclick=()=>$('dlg').showModal();$('dlgX').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close();};
 document.querySelectorAll('#ctl select:not(#diy *),#ctl input:not(#diy *)').forEach(e=>e.addEventListener('change',()=>{save();
