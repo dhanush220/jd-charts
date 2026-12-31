@@ -72,6 +72,7 @@ button.btn{min-height:44px}
       <option value="c220" data-n="BUY only, SL follows the profit">Claude 220</option>
       <option value="bm" data-n="Channel style or Big Move">JD Big Move</option>
       <option value="sz" hidden>Channel style</option>
+      <option value="tl" hidden>Trendline breaks</option>
     </select>
     <button class="btn" id="alertBtn" type="button">Turn on alerts</button>
     <details id="ind"><summary>Indicators: <span id="indN" style="margin-left:6px"></span></summary><div class="tabs" id="tabs"></div></details>
@@ -107,6 +108,10 @@ button.btn{min-height:44px}
   <section id="ai" hidden>
     <div class="ap" id="aiP"></div>
     <div class="ac" id="aiC"></div>
+  </section>
+  <section class="ac" id="oc" hidden>
+    <form id="ocF"><label for="ocI">Octa gold price now</label><input id="ocI" type="text" inputmode="decimal" autocomplete="off"><button class="btn" type="submit">Match</button><button class="btn" type="button" id="ocX" hidden>Off</button></form>
+    <p id="ocT" aria-live="polite"></p>
   </section>
   <div style="position:relative"><button id="leg" type="button"></button><button id="szJ" type="button" hidden></button><div id="chart"></div></div>
   <p class="note" id="msg">Connecting…</p>
@@ -148,6 +153,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </style>
 <style>
 [hidden]{display:none!important}
+#szS{grid-template-columns:repeat(3,1fr)}#szS button{padding-left:10px;padding-right:6px}#oc{margin:0 0 12px;padding:10px 14px}#ocF{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#ocF label{font-size:14px;font-weight:600;flex:1 1 140px}#ocI{width:104px;min-height:44px;font-size:16px;text-align:center;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px}
 #ind{margin:0}#ai,#ai2,#c2,#c3,#sz,#sz3{display:grid;gap:12px}#ai,#c2,#sz{margin:0 0 12px}#ai2,#c3,#sz3{margin:12px 0 40px}
 .ap{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ap button{min-height:52px;padding:6px 12px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:600 14px/1.25 Inter,sans-serif;cursor:pointer}
@@ -535,7 +541,7 @@ const chart=LightweightCharts.createChart($('chart'),{autoSize:true,
 const cs=chart.addCandlestickSeries({upColor:C.up,downColor:C.dn,wickUpColor:C.up,wickDownColor:C.dn,borderVisible:false});
 const line=(c,s)=>chart.addLineSeries({color:c,lineWidth:2,lineStyle:s||0,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
 const s9=line(C.e9),s21=line(C.e21),s200=line(C.e200),sv=line(C.vw,2),sRF=line('#00897b'),sRQ=line('#ff5fa2'),sX=Array.from({length:8},()=>line('#888'));
-const isZP=()=>$('strat').value==='zp',isAI=()=>$('strat').value==='ai',isS=()=>['sz','bm'].includes($('strat').value),isX=()=>isAI()||isS()||$('strat').value==='c220';
+const isZP=()=>$('strat').value==='zp',isAI=()=>$('strat').value==='ai',isTL=()=>$('strat').value==='tl',isS=()=>['sz','bm','tl'].includes($('strat').value),isX=()=>isAI()||isS()||$('strat').value==='c220';
 try{if(!localStorage.getItem('bm1')||!$('strat').value){$('strat').value='bm';localStorage.setItem('bm1','1');save();}}catch(e){$('strat').value='bm';}
 try{if(!localStorage.getItem('cs20')){$('strat').value='sz';localStorage.setItem('cs20','1');save();}}catch(e){}
 const isCS=()=>$('strat').value==='sz';let csOn=null;
@@ -543,7 +549,7 @@ function csLook(){const v=isCS();if(v===csOn)return;csOn=v;const u=v?'#2f6bff':C
 // Buttons under "Indicators" are built from the options of #strat, so a new indicator needs one new option.
 function showTabs(){const st=$('strat');$('indN').textContent=st.selectedOptions[0].text;
   $('tabs').replaceChildren(...[...st.options].filter(o=>!o.hidden).map((o,i)=>{const b=document.createElement('button'),m=document.createElement('small');
-    b.type='button';b.setAttribute('aria-pressed',o.selected||(o.value==='bm'&&st.value==='sz'));b.textContent=`${i+1}. ${o.text}`;m.textContent=o.dataset.n||'';b.append(m);
+    b.type='button';b.setAttribute('aria-pressed',o.selected||(o.value==='bm'&&(st.value==='sz'||st.value==='tl')));b.textContent=`${i+1}. ${o.text}`;m.textContent=o.dataset.n||'';b.append(m);
     b.onclick=()=>{if(st.value===o.value)return;st.value=o.value;st.dispatchEvent(new Event('change'));showTabs();};return b;}));
   const c2=$('strat').value==='c220',ax=isX();['e9','e21','vw'].forEach(k=>$(k).closest('label').hidden=isZP()||ax);['pv','flt','buf'].forEach(k=>$(k).closest('label').hidden=ax);$('diy').hidden=!isZP();
   $('ai').hidden=$('ai2').hidden=!isAI();$('c2').hidden=$('c3').hidden=!c2;$('sz').hidden=$('sz3').hidden=!isS();ySync();if(!isS())$('szJ').hidden=true;$('symSel').hidden=ax;document.querySelectorAll('[data-old]').forEach(e=>e.hidden=ax);}
@@ -657,7 +663,7 @@ function draw(data){
   leg();$('dash').hidden=!zp;if(zp)$('dashB').innerHTML=zp.dash.map(r=>`<tr><td>${r[0]}${r[3]?' (main)':''}</td><td style="color:${C.up}">${r[1]?'✓':'–'}</td><td style="color:${C.dn}">${r[2]?'✓':'–'}</td></tr>`).join('');
   const mk=sg.acc.map(s=>{const up=s.dir>0;return {time:T(s.time),position:up?'belowBar':'aboveBar',color:up?C.up:C.dn,shape:up?'arrowUp':'arrowDown',text:(up?'BUY':'SELL')+(s.res==='W2'?' ✓✓':s.res==='W1'?' ✓':s.res==='L'?' ✗':'')};});
   if(on)for(const s of sg.skipped)mk.push({time:T(s.time),position:s.dir>0?'belowBar':'aboveBar',color:'#9a9aa8',shape:'circle',size:0.6});
-  if(ai){if(isS())szLines(ai,b);else{mk.push(...(isC()?c2Marks:aiMarks)(ai,b));(isC()?c2Lines:aiLines)(ai);}}
+  if(ai){if(isS()){szLines(ai,b);if(isTL())mk.push(...tlMarks(ai,b));}else{mk.push(...(isC()?c2Marks:aiMarks)(ai,b));(isC()?c2Lines:aiLines)(ai);}}
   mk.sort((a,b)=>a.time-b.time);
   cs.setMarkers($('sg').checked?mk:[]);
   const run=sg.acc[sg.acc.length-1];
@@ -999,7 +1005,7 @@ return {analyze,we,MAX,N};
 })();
 // ---------- JD Big Move (option 5) with its two styles, bm = Big Move and sz = Channel style: blue box = entry to the best price, grey box = entry to SL, red steps = the SL that follows ----------
 const SR={},szSeen={},isM=()=>$('strat').value==='bm',szK=s=>s+$('strat').value,szR=s=>SR[szK(s)]&&SR[szK(s)].r,szB={x:[],z:[],m:[],h:[],lv:null,t:[],sec:900};
-async function szStep(s){const H=CH[s];if(!H||!CR[s])return;const k=CR[s].k+H.b.length,K=szK(s);if(SR[K]&&SR[K].k===k)return;
+async function szStep(s){if(isTL()){SR[szK(s)]={k:0,r:{trades:[],plans:[],skip:[]}};return;}const H=CH[s];if(!H||!CR[s])return;const k=CR[s].k+H.b.length,K=szK(s);if(SR[K]&&SR[K].k===k)return;
   const d=AID[s];SR[K]={k,r:(isM()?BM:SZ).analyze(AN[s],H.b,H.h.filter(x=>x.time<d.h1[0].time).concat(d.h1))};szAlert(s,SR[K].r);}
 // time -> x and the two layers that paint the boxes on the chart
 const szX=t=>{const a=szB.t,n=a.length;if(!n)return null;let i;if(t>=a[n-1])i=n-1+(t-a[n-1])/szB.sec;else if(t<=a[0])i=(t-a[0])/szB.sec;else{let l=0,h=n-1;while(l<h){const m=(l+h+1)>>1;if(a[m]<=t)l=m;else h=m-1;}i=l+Math.min(1,(t-a[l])/szB.sec);}const f=Math.floor(i),T=chart.timeScale(),x=T.logicalToCoordinate(f);if(x===null||f===i)return x;const y=T.logicalToCoordinate(f+1);return y===null?x:x+(y-x)*(i-f);};
@@ -1008,7 +1014,7 @@ function szPaint(c,top){const R=(t0,t1,p,q,f)=>{const x=szX(t0),X=szX(t1),y=szY(
   const ink=isCS()?'#131722':getComputedStyle(document.body).color,txt=(t,x,y,al)=>{c.textAlign=al||'center';c.fillText(t,x,y);};c.save();
   if(!top){const L=szB.lv;if(L&&!isM()){const d=(L.h-L.l)*.05,m=(L.h+L.l)/2;for(const [p,q] of [[L.h,L.h-d],[m+d/2,m-d/2],[L.l+d,L.l]])R(L.t0,L.t,p,q,'rgba(130,130,140,.2)');}
     for(const z of szB.z)R(z.t0,z.t1,z.hi,z.lo,z.dim?'rgba(130,130,140,.24)':'rgba(120,120,130,.42)');for(const b of szB.x){R(b.t0,b.t1,b.e,b.tp,b.plan?'rgba(66,103,255,.26)':'rgba(66,103,255,.46)');R(b.t0,b.t1,b.e,b.sl,b.plan?'rgba(110,110,122,.45)':'rgba(110,110,122,.55)');}}
-  else{c.font='600 10px Inter,sans-serif';c.fillStyle=c.strokeStyle=ink;c.globalAlpha=.75;c.lineWidth=1;c.setLineDash([4,3]);
+  else{c.lineWidth=2;for(const q of szB.tl||[]){const x=szX(q.t0),X=szX(q.t1),y=szY(q.p0),Y=szY(q.p1);if([x,X,y,Y].some(v=>v==null))continue;c.setLineDash(q.dash?[5,4]:[]);c.strokeStyle=q.g>0?C.dn:C.up;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}c.font='600 10px Inter,sans-serif';c.fillStyle=c.strokeStyle=ink;c.globalAlpha=.75;c.lineWidth=1;c.setLineDash([4,3]);
     for(const m of szB.m){const x=szX(m.t0),X=szX(m.t1),y=szY(m.p);if(x==null||X==null||y==null)continue;c.beginPath();c.moveTo(x,y);c.lineTo(X,y);c.stroke();if(X-x>14)txt(m.n,(x+X)/2,m.g>0?y-4:y+11);}
     c.setLineDash([]);for(const q of szB.h){const x=szX(q.t),X=szX(q.t1),y=szY(q.p);if(x==null||X==null||y==null)continue;c.beginPath();c.moveTo(Math.max(0,x),y);c.lineTo(X,y);c.stroke();txt(q.n,Math.max(0,x)+3,y-4,'left');}c.setLineDash([4,3]);
     const L=szB.lv;if(L){const x=szX(L.t),h=szY(L.h),l=szY(L.l);if(x!=null&&h!=null&&l!=null){const m=(h+l)/2,d=Math.abs(h-l)*.025;txt('Premium',x-4,h-5,'right');txt('Equilibrium',x-4,m-d-3,'right');txt('Discount',x-4,l+12,'right');}}
@@ -1032,7 +1038,7 @@ function szSt(s,P){const r=szR(s);if(!r)return null;let o=r.open;const cl=shut(s
   const g=o.dir,hit=!cl&&(g>0?lb.low<=o.sl:lb.high>=o.sl),won=!cl&&!hit&&!isM()&&lb.time>o.time&&(g>0?lb.high>=o.tp:lb.low<=o.tp),fresh=!cl&&nowS()-(o.time+900)<=1800,far=Math.abs(P-o.entry)>o.risk*.25;return {won,k:hit||won?'end':fresh?(far?'late':'now'):'hold',o,g,P,r};}
 // the latest moment to close a trade
 function szEnd(s,o){const b=isM()?o.time+900:o.time;let t=b+900;while(!dayEnd(AN[s],b,t))t+=900;return t;}
-function szTab(s){const q=szSt(s,szR(s)?lastBar(s).close:0);if(!q)return ['Loading…',''];return q.k==='plan'?[W(q.g)+' limit waiting',col(q.g)]:q.k==='none'||q.k==='end'?[shut(s)?'Market closed':!isM()&&q.r.full?'Done for today':isM()&&s==='BTC'&&BM.we(nowS())?'Weekend rest':'WAIT','']:[W(q.g)+(q.k==='now'?' now':' running'),col(q.g)];}
+function szTab(s){if(isTL())return tlTab(s);const q=szSt(s,szR(s)?lastBar(s).close:0);if(!q)return ['Loading…',''];return q.k==='plan'?[W(q.g)+' limit waiting',col(q.g)]:q.k==='none'||q.k==='end'?[shut(s)?'Market closed':!isM()&&q.r.full?'Done for today':isM()&&s==='BTC'&&BM.we(nowS())?'Weekend rest':'WAIT','']:[W(q.g)+(q.k==='now'?' now':' running'),col(q.g)];}
 function szAlert(s,r){if(!isS()){delete szSeen[s];return;}if(!r)return;const o=r.open,z=r.trades[r.trades.length-1],pl=!isM()&&!o&&r.plans[0],id=$('strat').value+(o?'B'+o.time:pl?'P'+pl.t:z?'E'+z.time:''),old=szSeen[s];szSeen[s]=id;
   if(old===undefined||id===old||old.slice(0,2)!==id.slice(0,2)||!alertsOn||shut(s))return;const n=(isM()?'JD Big Move ':'App box ')+nm(s)+': ';
   if(o){if(nowS()-(o.time+900)<=1800)notify(n+`${W(o.dir)} near ${f2(s,o.entry)} · SL ${f2(s,o.sl0)} · lot 0.01`);}else if(z&&(old[2]==='B'||!pl))notify(n+`${z.late?'time is over, close the trade now':'trade closed'}, ${z.r>=0?'+':'−'}${c2usd(s,z.r*z.risk)}`);else if(pl)notify(n+`new box, ${W(pl.g)} LIMIT ${f2(s,pl.en)} · SL ${f2(s,pl.sl)} · TP2 ${f2(s,pl.tp)} · lot 0.01`);}
@@ -1048,9 +1054,10 @@ function szSum(s,r){const T=r.trades.filter(t=>t.end);if(!T.length)return '';con
 function yNote(){const L=['GOLD','BTC'].map(q=>{const r=szR(q);return r?`<p><b>${nm(q)}: <span style="color:${col(r.side)}">trend ${r.side>0?'UP':'DOWN'}</span></b>, only their <b>${W(r.side)}</b> boxes.</p>`:'';}).join('');
   put$('yN',L&&L+'<p>With the trend 11 of 14 of their boxes won, against it 2 of 7 (Sep 10 to Dec 26). Counted with their first SL never moved and all closed half way to their target. Only 21 boxes, so demo first. A gold SL was about $18 at 0.01 lot.</p>');}
 function szCard(s,P){
-  if(!isM())yNote();
-  put$('szS',[['bm','Big Move','Closes in 1 day'],['sz','Channel style','YouTube live inside']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
+  if(!isM()&&!isTL())yNote();
+  put$('szS',[['bm','Big Move','Closes in 1 day'],['sz','Channel style','YouTube live inside'],['tl','Trendline breaks','Extra support']].map(([v,t,n])=>`<button type="button" data-v="${v}" aria-pressed="${$('strat').value===v}">${t}<small>${n}</small></button>`).join(''));
   put$('szP',['GOLD','BTC'].map(q=>{const [t,c]=szTab(q);return `<button type="button" data-s="${q}" aria-pressed="${q===s}">${nm(q)}<small style="color:${c}">${t}</small></button>`;}).join(''));
+  if(isTL())return tlCard(s,P);
   const r=szR(s);$('sz3').hidden=!r;if(!r){put$('szC',`<p>${aiErr?'Could not load the candles: '+aiErr:'Reading 2 months of candles…'}</p>`);return;}
   const q=szSt(s,P),cl=shut(s),m=isM(),we=m&&s==='BTC'&&BM.we(nowS()),o=q.o,g=q.g||0,lev=(a,v,x)=>`<div><span>${a}</span><b>${v}</b><small>${x}</small></div>`,sg=v=>(v>=0?'+':'−')+c2usd(s,v);P=q.P;let head='WAIT',color='',right='',txt='',box='',mk;
   if(o&&q.k!=='end'){const pl=(P-o.entry)*g,lk=(o.sl-o.entry)*g,bs=Math.abs(o.best-o.entry);color=col(g);right=`<b style="color:${pl>=0?C.up:C.dn}">${sg(pl)}</b><br>at 0.01 lot`;
@@ -1068,7 +1075,7 @@ function szCard(s,P){
   if(!m){const nb=o?q.k!=='end'&&r.plans[0]:r.plans[1];if(nb)box+=`<p style="margin:8px 0 0"><b>Next box if this SL hits:</b> ${W(nb.g)} LIMIT ${f2(s,nb.en)}, SL ${f2(s,nb.sl)}, TP2 ${f2(s,nb.tp)}.</p>`;const sk=r.skip[0];if(sk)box+=`<p style="margin:6px 0 0;color:var(--mut)">Grey zone at ${f2(s,sk.en)}: no trade there, it is ${sk.g!==r.side?'against the trend':'in the wrong half of the '+(s==='BTC'?'last 12 hours':'range')}.</p>`;}
   if(cl)txt=`Gold is closed until ${when(JDAI.nextGoldOpen(nowS()))}. `+txt;
   if(m)mk=P>r.hi?['Above the range',C.up]:P<r.lo?['Below the range',C.dn]:[`Inside, ${Math.round((P-r.lo)/(r.hi-r.lo)*100)}% up`,''];else mk=r.side>0?['Trend UP',C.up]:['Trend DOWN',C.dn];
-  put$('szC',`${m?'':'<p style="margin:0 0 8px"><b>The app\'s own box</b>, made by rule. It is not the channel\'s box.</p>'}<div class="ah"><strong style="color:${color}">${head}</strong><span>${right}</span></div><p class="do">${txt}</p>${box}<div class="mk"><span>Market</span><b style="color:${mk[1]}">${mk[0]}${cl?' (closed)':''}</b><b>${f2(s,P)}</b></div>${m?'':`<p><b>Demo first.</b> About 1 of 4 boxes wins, and a win is about 3 times the SL. In the 10-year test ${s==='GOLD'?'gold lost $1,190':'bitcoin made nothing'} at 0.01 lot.</p>`}`);$('szC').style.borderColor=color;
+  put$('szC',`${m?'':'<p style="margin:0 0 8px"><b>The app\'s own box</b>, made by rule. It is not the channel\'s box.</p>'}<div class="ah"><strong style="color:${color}">${head}</strong><span>${right}</span></div><p class="do">${txt}</p>${box}<div class="mk"><span>Market</span><b style="color:${mk[1]}">${mk[0]}${cl?' (closed)':''}</b><b>${f2(s,P)}</b></div>${m?tlRow(s,o&&q.k!=='end'?g:0):''}${m?'':`<p><b>Demo first.</b> About 1 of 4 boxes wins, and a win is about 3 times the SL. In the 10-year test ${s==='GOLD'?'gold lost $1,190':'bitcoin made nothing'} at 0.01 lot.</p>`}`);$('szC').style.borderColor=color;
   const lt=r.trades[r.trades.length-1],wp=!m&&!o&&q.p,e=o||(wp?{dir:wp.g,entry:wp.en,sl0:wp.sl,risk:wp.risk,best:wp.en,tp:wp.tp}:lt);
   if(!m)put$('szL',`<h2>How to hold it</h2>${e?`<p style="margin:0 0 8px">${o?'For the running trade':wp?'For the waiting box':'Example from the last trade, '+when(e.time+(m?900:0))} (${W(e.dir)} ${f2(s,e.entry)}):</p><table class="at"><thead><tr><th>Price</th><th>Level</th><th>At 0.01 lot</th></tr></thead><tbody>${[['TP2',e.tp],['TP1, half way',(e.entry+e.tp)/2],['Entry',e.entry],['SL',e.sl0]].map(([n,p])=>{const d=(p-e.entry)*e.dir;return `<tr><td>${n}</td><td><b>${f2(s,p)}</b></td><td style="color:${d>0?C.up:d<0?C.dn:''}">${d?sg(d):'—'}</td></tr>`;}).join('')}</tbody></table>`:''}<p><b>Like the stream:</b> close half at TP1 and let the rest run to TP2. That needs 0.02 lot. With 0.01 lot choose one: close all at TP1, or wait for TP2.</p><p><b>SL:</b> it stays where the box was first drawn. It is never moved further away, and a box that lost stays on the chart and in the count.</p><p><b>24-hour limit:</b> no trade stays open longer than a day, and gold is closed before the weekend. MT5 does not do this by itself. The app sends an alert if this page is open.</p><p><b>Boxes:</b> blue is entry to TP2, grey is entry to SL. Dark boxes are finished or running trades, light boxes on the right wait for price.</p>`);
   else put$('szL',`<h2>How to hold it</h2>${e?`<p style="margin:0 0 8px">${o?'For the running trade':wp?'For the waiting box':'Example from the last trade, '+when(e.time+(m?900:0))} (${W(e.dir)} ${f2(s,e.entry)}):</p><table class="at"><thead><tr><th>When price reaches</th><th>Move SL to about</th><th>Then you have</th></tr></thead><tbody>${(m?[2,3,4,6]:[0,1,3,6].map(k=>k+Math.max(1,r.trail/e.risk))).map(k=>{const b=e.entry+e.dir*k*e.risk,v=szSl(e,k,r.trail),d=(v-e.entry)*e.dir,y=(e.best-b)*e.dir>=0;return `<tr${y?' style="font-weight:700"':''}><td>${y?'✓ ':''}${f2(s,b)}</td><td>${f2(s,v)}</td><td style="color:${d>0?C.up:''}">${Math.abs(d)<e.risk*.02?'no loss':sg(d)}</td></tr>`;}).join('')}</tbody></table>`:''}<p>The red steps on the chart show the same SL. It moves only in the profit direction. On laptop MT5 a Trailing Stop of <b>${Math.round(r.trail*100).toLocaleString('en-US')} points</b> (if MT5 shows 2 decimals) does it for you while MT5 is open.</p><p><b>24-hour limit:</b> no trade stays open longer than a day, and gold is closed before the weekend. MT5 does not do this by itself. The app sends an alert if this page is open.</p><p><b>Boxes:</b> grey is the SL side, blue is how far price went. The label is what you really get when the SL or the 24-hour limit closes the trade.${m?'':' The light boxes on the right wait for price; their blue side ends at TP2, the high or low of yesterday or last week.'}</p>${m?'':`<p><b>Like the channel:</b> they close half at TP1 and let the rest run. That needs 0.02 lot, because 0.01 cannot be split. In the 10-year test half at TP1 made ${s==='GOLD'?'$57':'$110'}, holding all with the SL made ${s==='GOLD'?'$261':'$354'} at 0.01 lot. But half at TP1 closes in profit more often: about 4 of 10 instead of 3 of 10.</p>`}`);
@@ -1078,7 +1085,7 @@ function szCard(s,P){
 function szTest(m){const R=m?[['Trades tested','1,177','2,596'],['Trades per week','about 2','about 5'],['Won','31%','31%'],['Closed near entry','11%','9%'],['Lost','58%','60%'],['Average win','2.2 × the SL','2.6 × the SL'],['Average per trade','+0.09R','+0.19R'],['Older years, to 2021','+0.07R','+0.28R'],['Newer years, 2022 on','+0.12R','+0.11R'],['Losing years','3 of 11','1 of 10'],['Longest run without a win','16','20'],['Usual SL at 0.01 lot now','$22 to $48','$4 to $10'],['Total at 0.01 lot','+$1,540','+$10'],['Worst fall at 0.01 lot','$350','$530']]:[['Trades tested','2,167','4,354'],['Trades per week','about 4','about 8'],['Won','23%','25%'],['Closed near entry','4%','3%'],['Lost','73%','72%'],['Average win','2.9 × the SL','3.0 × the SL'],['Average per trade','−0.17R','−0.05R'],['Older years, to 2021','−0.26R','−0.04R'],['Newer years, 2022 on','−0.06R','−0.05R'],['Losing years','8 of 11','7 of 10'],['Longest run without a win','32','25'],['Usual SL at 0.01 lot now','$8 to $43','$1 to $8'],['Total at 0.01 lot','−$1,190','−$5'],['Of that in 2025 and 2026','+$140','+$110'],['Worst fall at 0.01 lot','$1,650','$400']];
   const E=m?`<h2 style="margin-top:14px">Same entries, closed early</h2><table class="at"><thead><tr><th>You close at</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${[['Half the SL distance','68% win, −0.04R','68% win, −0.01R'],['1 × the SL','52% win, −0.02R','51% win, −0.01R'],['Hold, 24 hours at most','31% win, +0.09R','31% win, +0.19R']].map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td><b>${q[2]}</b></td></tr>`).join('')}</tbody></table><p>Taking small profits wins more often but earns nothing. The money comes from the few big ones that you hold.</p>`:`<h2 style="margin-top:14px">Same boxes, where you close</h2><table class="at"><thead><tr><th>You close at</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${[['All at TP1','31% win, −$1,230','33% win, −$620'],['Half at TP1, rest at TP2','28% win, −$1,210','29% win, −$310'],['All at TP2','23% win, −$1,190','25% win, −$5']].map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td><b>${q[2]}</b></td></tr>`).join('')}</tbody></table>`;
   return `<table class="at"><thead><tr><th>Test on old candles</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${R.map(q=>`<tr><td>${q[0]}</td><td><b>${q[1]}</b></td><td><b>${q[2]}</b></td></tr>`).join('')}</tbody></table>${E}<p>Gold 2016 to October 2026, Bitcoin 2017 to December 2026, with spread and overnight cost. R is what you lose if the first SL hits. ${m?'With a fixed 0.01 lot bitcoin made nothing, because its SL grew with the price; gold is the one that worked, mostly on BUY. Real results are usually weaker than a test.':'These are the boxes as the Sniper fx stream draws them: order blocks in the cheap or expensive half, SL behind the last low or high, target at the high or low of yesterday or last week. Followed by rule they did not make money over the 10 years. The person on the stream also picks by eye, and that part is not in this test.'} This is information, not financial advice, and the app never places trades.</p>`;}
-function szLines(s,b){aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;szB.t=b.map(x=>x.time);szB.sec=TFS[$('tf').value];const r=szR(s);if(!r)return;const m=isM(),last=b[b.length-1].time,R=last+szB.sec*10,q=szSt(s,b[b.length-1].close),t0=szB.t[0],l=(price,color,title,st)=>plines.push(cs.createPriceLine({price,color,lineWidth:st===3?1:2,lineStyle:st===3?2:st,axisLabelVisible:true,title}));
+function szLines(s,b){szB.tl=[];if(isTL())return tlLines(s,b);aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;szB.t=b.map(x=>x.time);szB.sec=TFS[$('tf').value];const r=szR(s);if(!r)return;const m=isM(),last=b[b.length-1].time,R=last+szB.sec*10,q=szSt(s,b[b.length-1].close),t0=szB.t[0],l=(price,color,title,st)=>plines.push(cs.createPriceLine({price,color,lineWidth:st===3?1:2,lineStyle:st===3?2:st,axisLabelVisible:true,title}));
   for(const t of r.trades)if((t.end||R)>t0){const v=t.r*t.risk;szB.x.push({t0:t.time+(m?900:0),t1:t.end?Math.max(t.end,t.time+900+szB.sec*3):R,e:t.entry,sl:t.sl0,tp:m?t.best:t.tp,r:t.r,path:t.path,label:t.end?(v>=0?'+':'−')+c2usd(s,v):''});}
   if(!m){const S=szB.sec,P=r.plans.slice(0,r.open?1:2),k0=o1=>o1?11:1,at=(p,k,w,x)=>szB.x.push({t0:last+S*k,t1:last+S*(k+w),e:p.en,sl:p.sl,tp:p.tp,r:0,path:[],label:'',plan:1,...x});
     P.forEach((p,i)=>at(p,k0(r.open)+i*10,10));for(const p of [...r.plans.slice(0,4),...r.skip.slice(0,4)])szB.z.push({t0:p.t,t1:last+S*22,hi:p.hi,lo:p.lo,dim:!p.big});
@@ -1087,6 +1094,31 @@ function szLines(s,b){aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;sz
 $('szP').onclick=$('aiP').onclick;
 $('szS').onclick=e=>{const b=e.target.closest('button'),st=$('strat');if(b&&b.dataset.v!==st.value){st.value=b.dataset.v;st.dispatchEvent(new Event('change'));showTabs();}};
 if(isS())szCard($('symSel').value,NaN);
+// ---------- Trendline breaks: own code for the known rule (highest or lowest point of 14 candles each side, line slopes by the average range / 14) ----------
+// Closed candles only and drawn where it was known at that moment, so nothing moves back in time. It shows breaks, not entries.
+const TLN=14,tlC={},tlSeen={};
+function tlCalc(b){const n=b.length,L=TLN,up=new Array(n).fill(null),lo=new Array(n).fill(null),B=[];let a=0,U=null,D=null,su=0,sd=0,u=0,d=0,ku=0,kd=0;
+  for(let i=0;i<n;i++){const x=b[i],p=b[i-1],t=p?Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)):x.high-x.low;a=i<L?(a*i+t)/(i+1):a+(t-a)/L;if(i<2*L)continue;
+    const k=i-L;let ph=true,pl=true;for(let j=k-L;j<=i;j++){if(j===k)continue;if(j<k?b[j].high>=b[k].high:b[j].high>b[k].high)ph=false;if(j<k?b[j].low<=b[k].low:b[j].low<b[k].low)pl=false;}
+    if(ph){su=a/L;U=b[k].high;ku=i;}else if(U!==null)U-=su;if(pl){sd=a/L;D=b[k].low;kd=i;}else if(D!==null)D+=sd;
+    if(U!==null){up[i]={v:U-su*L,k:ku};if(ph)u=0;else if(!u&&x.close>up[i].v){u=1;B.push({i,g:1,p:x.close,time:x.time});}}
+    if(D!==null){lo[i]={v:D+sd*L,k:kd};if(pl)d=0;else if(!d&&x.close<lo[i].v){d=1;B.push({i,g:-1,p:x.close,time:x.time});}}}
+  return {b,up,lo,B,n,nu:U===null||u?null:U-su*(L+1),nd:D===null||d?null:D+sd*(L+1)};}
+function tlGet(s,bars){const tf=$('tf').value,b=bars||(LD[s+tf]&&LD[s+tf].bars);if(!b||b.length<60)return null;const k=tf+OC.d+'|'+b[0].time+'|'+b[b.length-1].time,c=tlC[s];if(c&&c.k===k)return c.r;return (tlC[s]={k,r:tlCalc(b.slice(0,-1))}).r;}
+function tlRow(s,g){const r=tlGet(s),z=r&&r.B[r.B.length-1];if(!z)return '';return `<div class="mk"><span>Trendline ${$('tf').selectedOptions[0].text}</span><b style="color:${col(z.g)}">${z.g>0?'Up break':'Down break'}</b><b>${g?(z.g===g?'same side':'opposite side'):f2(s,z.p)}</b></div>`;}
+function tlTab(s){const r=tlGet(s),z=r&&r.B[r.B.length-1];return !z?['Loading…','']:[z.g>0?'Up break':'Down break',col(z.g)];}
+function tlLines(s,b){aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;szB.t=b.map(x=>x.time);szB.sec=TFS[$('tf').value];szB.tl=[];const r=tlGet(s,b);if(!r)return;
+  for(const [A,g] of [[r.up,1],[r.lo,-1]]){let a=null;for(let i=0;i<=r.n;i++){const q=i<r.n?A[i]:null;if(a&&(!q||q.k!==a.k)){const e=A[i-1];if(i-1>a.i)szB.tl.push({t0:r.b[a.i].time,p0:a.v,t1:r.b[i-1].time,p1:e.v,g});a=null;}if(q&&!a)a={...q,i};}}
+  const last=r.b[r.n-1].time,ext=(A,v,g)=>{const e=A[r.n-1];if(v!=null&&e)szB.tl.push({t0:last,p0:e.v,t1:last+szB.sec*9,p1:e.v+(v-e.v)*9,g,dash:1});};ext(r.up,r.nu,1);ext(r.lo,r.nd,-1);if(szReq)szReq();
+  const z=r.B[r.B.length-1],id=s+$('tf').value,t=z?z.time:0,old=tlSeen[id];tlSeen[id]=t;if(old!==undefined&&t>old&&alertsOn&&!shut(s))notify(`Trendline ${z.g>0?'UP':'DOWN'} break ${nm(s)} ${$('tf').value} at ${f2(s,z.p)}. A break only, not an entry.`);}
+function tlMarks(s,b){const r=tlGet(s,b);return r?r.B.map(q=>({time:T(q.time),position:q.g>0?'belowBar':'aboveBar',color:col(q.g),shape:q.g>0?'arrowUp':'arrowDown',text:'Break'})):[];}
+function tlCard(s,P){const r=tlGet(s);$('sz3').hidden=!r;if(!r){put$('szC',`<p>${aiErr?'Could not load the candles: '+aiErr:'Loading candles…'}</p>`);return;}
+  const tf=$('tf').selectedOptions[0].text,z=r.B[r.B.length-1],day=t=>new Date(t*1000).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}),sec=TFS[$('tf').value],lev=(a,v,x)=>`<div><span>${a}</span><b>${v}</b><small>${x}</small></div>`,sg=v=>(v>=0?'+':'−')+c2usd(s,v);
+  put$('szC',`<div class="ah"><strong style="color:${z?col(z.g):''}">${z?(z.g>0?'UP break':'DOWN break'):'No break yet'}</strong><span>${tf} candles</span></div><p class="do">${z?`Last break: a ${tf} candle closed ${z.g>0?'above the falling':'below the rising'} line at <b>${f2(s,z.p)}</b>, ${day(z.time+sec)}.`:''} A break is not an entry by itself. For gold entries use Big Move.</p><div class="lv">${lev('Next up break',r.nu==null?'—':f2(s,r.nu),r.nu==null?'already broken, waiting for a new line':`if a ${tf} candle closes above`)}${lev('Next down break',r.nd==null?'—':f2(s,r.nd),r.nd==null?'already broken, waiting for a new line':`if a ${tf} candle closes below`)}</div>`);
+  const now=isFinite(P)?P:r.b[r.n-1].close,H=r.B.slice(-5).map(q=>{const o=r.B.find(w=>w.i>q.i&&w.g!==q.g);return {q,o,v:((o?o.p:now)-q.p)*q.g};}).reverse();
+  put$('szH',`<h2>Last 5 breaks</h2>${H.length?`<table class="at"><thead><tr><th>Time</th><th>Side</th><th>Price</th><th>Until opposite break</th></tr></thead><tbody>${H.map(({q,o,v})=>`<tr><td>${day(q.time+sec)}</td><td style="color:${col(q.g)};font-weight:700">${q.g>0?'UP':'DOWN'}</td><td>${f2(s,q.p)}</td><td style="color:${v>=0?C.up:C.dn}">${sg(v)}${o?'':' so far'}</td></tr>`).join('')}</tbody></table><p>At 0.01 lot, without spread and without a stop loss.</p>`:'<p>No breaks in the loaded candles.</p>'}`);
+  put$('szL',`<h2>How to read it</h2><ul class="ck"><li>Red line falls from the last high. Green line rises from the last low.</li><li>Lines use real candles, closed ones only. They are drawn where they stood at that time, so they never move back.</li><li>Dashed part = where the line goes next.</li></ul>`);
+  put$('szT',`<table class="at"><thead><tr><th>15m, 0.01 lot, after spread</th><th>Gold</th><th>Bitcoin</th></tr></thead><tbody>${[['Entry on every break, TP = SL','−$660','+$290'],['TP = 2 × SL','+$1,320','+$1,310'],['Of that, up to 2021','−$740','+$540'],['Worst fall (TP 2 × SL)','$1,130','$265'],['Big Move, same years','+$2,090','+$150']].map(q=>`<tr><td>${q[0]}</td><td>${q[1]}</td><td>${q[2]}</td></tr>`).join('')}</tbody></table><p>SL in the test: 1.5 × the average 1-hour range, closed after 24 hours at the latest. Past results do not promise future ones.</p>`);}
 // ---------- end JD Big Move ----------
 let lastData=null,srcIdx={GOLD:0,BTC:0},ticks=0;
 const BYBIT_IV={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'};
@@ -1099,13 +1131,33 @@ const SOURCES={
     {name:'Binance · BTCUSDT perp',url:(tf,n,e)=>`https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=${tf}&limit=${n}${e?'&endTime='+e:''}`,parse:j=>toBars(j)},
     {name:'Bybit · BTCUSDT perp',url:(tf,n,e)=>`https://api.bybit.com/v5/market/kline?category=linear&symbol=BTCUSDT&interval=${BYBIT_IV[tf]}&limit=${Math.min(n,1000)}${e?'&end='+e:''}`,parse:j=>toBars(j.result.list.slice().reverse())}]
 };
+// Octa match: OC.d = Octa price minus Binance price, OC.t = when it was set
+let OC={d:0,t:0},ocBusy=false;try{const q=JSON.parse(localStorage.getItem('jdocta')||'null');if(q&&isFinite(q.d)&&Math.abs(q.d)<=60)OC={d:+q.d,t:+q.t||0};}catch(e){}
+const ocSg=()=>(OC.d<0?'−':'+')+'$'+Math.abs(OC.d).toFixed(2);
+function ocShow(m){$('oc').hidden=$('symSel').value!=='GOLD';$('ocX').hidden=!OC.d;const old=OC.d&&Date.now()-OC.t>12*3600e3;
+  $('ocT').textContent=m||(OC.d?`Chart, entry and SL now show Octa prices (${ocSg()} from Binance, set ${new Date(OC.t).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}).`+(old?' The difference changes: type the Octa price again before you trade.':''):'Off: prices are from Binance. Type the gold price you see in Octa and tap Match.');}
+async function ocSet(d){
+  if(ocBusy)return;ocBusy=true;ocShow('Updating…');gen++;await Promise.allSettled(Object.values(RUN));   // let running loads finish with the old difference
+  const by=d-OC.d;OC={d,t:Date.now()};try{localStorage.setItem('jdocta',JSON.stringify(OC));
+    for(const k of Object.keys(localStorage))if(k.startsWith('jdhist_GOLD'))localStorage.setItem(k,JSON.stringify(JSON.parse(localStorage.getItem(k)).map(t=>{for(const f of ['entry','sl','tp','tp2'])if(typeof t[f]==='number')t[f]+=by;return t;})));}catch(e){}
+  for(const o of [LD,AID,AIR,CR,CH,SR])for(const k of Object.keys(o))if(k.startsWith('GOLD'))delete o[k];
+  szB.k='';viewKey='';ocBusy=false;ocMsg='';swap();ocShow();}
+let ocMsg='';
+$('ocF').onsubmit=e=>{e.preventDefault();const v=parseFloat($('ocI').value.replace(/,/g,'').trim()),b=lastData&&lastData.key.startsWith('GOLD')&&lastData.bars,no=m=>{ocMsg=m;ocShow(m);};
+  if(!b||!b.length)return no('Prices are still loading. Try again in a moment.');
+  if(shut('GOLD'))return no('Gold is closed now. Do this when the market is open.');
+  if(srcIdx.GOLD)return no('The main Binance gold price is not loading. Try again in a moment.');
+  if(!isFinite(v))return no('Type the gold price you see in Octa, for example '+(b[b.length-1].close-3).toFixed(2)+'.');
+  const d=Math.round((v-(b[b.length-1].close-OC.d))*100)/100;if(Math.abs(d)>60)return no('That is more than $60 away from the Binance price. Check the number.');
+  $('ocI').value='';$('ocI').blur();ocSet(d);};
+$('ocX').onclick=()=>ocSet(0);
 async function get(sym,tf,n,end){
   const list=SOURCES[sym];let err='';
   for(let k=0;k<list.length;k++){
     const i=(srcIdx[sym]+k)%list.length,s=list[i];
     const ab=new AbortController(),z=setTimeout(()=>ab.abort(),12000);
     try{const r=await fetch(s.url(tf,n,end),{cache:'no-store',signal:ab.signal});if(!r.ok)throw new Error('HTTP '+r.status);
-      const b=s.parse(await r.json());if(!b.length)throw new Error('no data');srcIdx[sym]=i;return {bars:b,source:s.name};}
+      const b=s.parse(await r.json());if(!b.length)throw new Error('no data');srcIdx[sym]=i;if(sym==='GOLD'&&OC.d){if(i===0)for(const x of b){x.open+=OC.d;x.high+=OC.d;x.low+=OC.d;x.close+=OC.d;}else return {bars:b,source:s.name+' (not matched to Octa)'};}return {bars:b,source:s.name};}
     catch(e){err+=s.name+': '+(e.name==='AbortError'?'no answer in 12 seconds':e.message)+'. ';}finally{clearTimeout(z);}
   }
   throw new Error(err);
@@ -1120,7 +1172,7 @@ async function loadFull(){
 }
 // a click on another market or timeframe: show its candles now if they are here, else empty the old chart, then load
 function swap(){
-  const s=$('symSel').value,tf=$('tf').value;gen++;lastAlert=null;busy=false;aiErr='';
+  const s=$('symSel').value,tf=$('tf').value;gen++;lastAlert=null;busy=false;aiErr='';ocMsg='';ocShow();
   const c=LD[s+tf],a=tf==='15m'&&(c||isX())&&AID[s];lastData=a&&(!c||a.m15[a.m15.length-1].time>=c.bars[c.bars.length-1].time)?{bars:a.m15.slice(-1500),daily:c?c.daily:null,source:a.src,key:s+tf}:c||null;
   if(lastData)draw(lastData);
   else{cs.setMarkers([]);cs.setData([]);[s9,s21,s200,sv,sRF,sRQ,...sX].forEach(q=>q.setData([]));plines.forEach(p=>cs.removePriceLine(p));plines=[];aiLv=[];szB.x=[];szB.z=[];szB.m=[];szB.h=[];szB.lv=null;szB.t=[];viewKey='';$('szJ').hidden=true;
@@ -1128,8 +1180,8 @@ function swap(){
   $('msg').textContent='Loading '+nm(s)+' '+tf+'…';poll(true);}
 async function quick(){
   const sym=$('symSel').value,tf=$('tf').value;
-  const a=await get(sym,tf,2);
-  if(!lastData||lastData.key!==sym+tf)return;
+  const my=gen,a=await get(sym,tf,2);
+  if(my!==gen||!lastData||lastData.key!==sym+tf)return;
   const b=lastData.bars;if(a.bars[0].time>b[b.length-1].time+TFS[tf])return loadFull();
   for(const x of a.bars){const L=b[b.length-1];if(x.time===L.time)b[b.length-1]=x;else if(x.time>L.time)b.push(x);}
   if(b.length>1600)b.splice(0,b.length-1600);
@@ -1142,12 +1194,12 @@ async function poll(full){
       try{await step(s);aiErr='';}catch(e){aiErr=e.message;}
       if(old())return;draw(lastData);
       if(!AID[other(s)]||(c2&&!CR[other(s)])||(sz&&!szR(other(s)))||++aiTick%10===0)try{const q=other(s),tf=$('tf').value;if(!LD[q+tf])await fetchFull(q,tf);await step(q);}catch(e){}if(old())return;}
-    if(lastData){draw(lastData);if(isS())for(const q of ['GOLD','BTC']){szTouch(q);szHalf(q);}$('msg').textContent='Live · '+lastData.source+' · '+new Date().toLocaleTimeString();}
+    if(lastData){draw(lastData);if(isS())for(const q of ['GOLD','BTC']){szTouch(q);szHalf(q);}if(!ocMsg&&!ocBusy)ocShow();$('msg').textContent='Live · '+lastData.source+(OC.d&&lastData.key.startsWith('GOLD')&&!srcIdx.GOLD?' matched to Octa '+ocSg():'')+' · '+new Date().toLocaleTimeString();}
   }catch(e){if(old())return;aiErr=e.message;{const s=$('symSel').value,p=pAt(s);if(isAI())aiCard(s,p);if(isC())c2Card(s,p);if(isS())szCard(s,p);}$('msg').textContent='⚠ Could not load prices. '+e.message+' Check your internet.';}
   busy=false;
 }
 
-zpPanel();leg();
+zpPanel();leg();ocShow();
 $('leg').onclick=()=>$('dlg').showModal();$('dlgX').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close();};
 document.querySelectorAll('#ctl select:not(#diy *),#ctl input:not(#diy *)').forEach(e=>e.addEventListener('change',()=>{save();
   if(e.id==='symSel'||e.id==='tf')swap();else{if(e.id==='strat')lastAlert=null;if(lastData)draw(lastData);}}));
